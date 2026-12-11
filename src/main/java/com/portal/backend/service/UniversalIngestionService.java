@@ -52,7 +52,7 @@ public class UniversalIngestionService {
                         sb.append("=== PAGE ").append(p).append(" ===\n").append(txt == null ? "" : txt).append("\n\n");
                     }
                     String result = sb.toString().trim();
-                    if (result.replaceAll("=== PAGE \\d+ ===", "").trim().isEmpty() && ocrExtractorService != null && originalMultipart != null) {
+                    if (result.replaceAll("=== PAGE \\\\d+ ===", "").trim().isEmpty() && ocrExtractorService != null && originalMultipart != null) {
                         return ocrExtractorService.extractTextFromImageOrPdf(originalMultipart);
                     }
                     return result;
@@ -126,9 +126,9 @@ public class UniversalIngestionService {
         if (url == null || url.isBlank()) return "";
         try {
             String exportUrl = null;
-            Matcher mSheet = Pattern.compile("docs\\.google\\.com/spreadsheets/d/([a-zA-Z0-9_-]+)").matcher(url);
-            Matcher mDoc = Pattern.compile("docs\\.google\\.com/document/d/([a-zA-Z0-9_-]+)").matcher(url);
-            Matcher mFile = Pattern.compile("drive\\.google\\.com/file/d/([a-zA-Z0-9_-]+)").matcher(url);
+            Matcher mSheet = Pattern.compile("docs\\\\.google\\\\.com/spreadsheets/d/([a-zA-Z0-9_-]+)").matcher(url);
+            Matcher mDoc = Pattern.compile("docs\\\\.google\\\\.com/document/d/([a-zA-Z0-9_-]+)").matcher(url);
+            Matcher mFile = Pattern.compile("drive\\\\.google\\\\.com/file/d/([a-zA-Z0-9_-]+)").matcher(url);
             if (mSheet.find()) exportUrl = "https://docs.google.com/spreadsheets/d/" + mSheet.group(1) + "/export?format=csv";
             else if (mDoc.find()) exportUrl = "https://docs.google.com/document/d/" + mDoc.group(1) + "/export?format=txt";
             else if (mFile.find()) exportUrl = "https://drive.google.com/uc?export=download&id=" + mFile.group(1);
@@ -148,26 +148,26 @@ public class UniversalIngestionService {
     public List<String> detectPrograms(String text) {
         List<String> found = new ArrayList<>();
         Map<String, String> patterns = new LinkedHashMap<>();
-        patterns.put("\\bM\\.?\\s*B\\.?\\s*A\\.?\\b|\\bMaster of Business Administration\\b", "MBA");
-        patterns.put("\\bM\\.?\\s*C\\.?\\s*A\\.?\\b|\\bMaster of Computer Applications\\b", "MCA");
-        patterns.put("\\bB\\.?\\s*B\\.?\\s*A\\.?\\b|\\bBachelor of Business Administration\\b", "BBA");
-        patterns.put("\\bB\\.?\\s*C\\.?\\s*A\\.?\\b|\\bBachelor of Computer Applications\\b", "BCA");
-        patterns.put("\\bM\\.?\\s*Com\\.?\\b|\\bMaster of Commerce\\b", "M.Com");
-        patterns.put("\\bB\\.?\\s*Com\\.?\\b|\\bBachelor of Commerce\\b", "B.Com");
-        patterns.put("\\bM\\.?\\s*A\\.?\\s*(?:\\(?JMC\\)?|Journalism)", "MA JMC");
-        patterns.put("\\bM\\.?\\s*A\\.?\\s*Mass\\s*Comm", "MA Mass Comm");
-        patterns.put("\\bM\\.?\\s*A\\.?\\s*English\\b", "MA English");
-        patterns.put("\\bM\\.?\\s*A\\.?\\s*Economics\\b", "MA Economics");
-        patterns.put("\\bM\\.?\\s*A\\.?\\s*Sociology\\b", "MA Sociology");
-        patterns.put("\\bM\\.?\\s*A\\.?\\s*Political\\s*Science\\b", "MA Political Science");
-        patterns.put("\\bB\\.?\\s*A\\.?\\s*English\\b", "BA English");
-        patterns.put("\\bB\\.?\\s*A\\.?\\s*Economics\\b", "BA Economics");
-        patterns.put("\\bM\\.?\\s*Sc\\.?\\s*(?:Mathematics|Maths)\\b", "M.Sc Mathematics");
-        patterns.put("\\bM\\.?\\s*Sc\\.?\\s*Geography\\b", "M.Sc Geography");
-        patterns.put("\\bB\\.?\\s*Sc\\.?\\b|\\bBachelor of Science\\b", "B.Sc");
-        patterns.put("\\bB\\.?\\s*A\\.?\\b|\\bBachelor of Arts\\b", "BA");
-        patterns.put("\\bP\\.?\\s*G\\.?\\s*D\\.?\\s*M\\.?\\b", "PGDM");
-        patterns.put("\\bExecutive\\s+MBA\\b", "Executive MBA");
+        patterns.put("\\\\bM\\\\.?\\\\s*B\\\\.?\\\\s*A\\\\.?\\\\b|\\\\bMaster of Business Administration\\\\b", "MBA");
+        patterns.put("\\\\bM\\\\.?\\\\s*C\\\\.?\\\\s*A\\\\.?\\\\b|\\\\bMaster of Computer Applications\\\\b", "MCA");
+        patterns.put("\\\\bB\\\\.?\\\\s*B\\\\.?\\\\s*A\\\\.?\\\\b|\\\\bBachelor of Business Administration\\\\b", "BBA");
+        patterns.put("\\\\bB\\\\.?\\\\s*C\\\\.?\\\\s*A\\\\.?\\\\b|\\\\bBachelor of Computer Applications\\\\b", "BCA");
+        patterns.put("\\\\bM\\\\.?\\\\s*Com\\\\.?\\\\b|\\\\bMaster of Commerce\\\\b", "M.Com");
+        patterns.put("\\\\bB\\\\.?\\\\s*Com\\\\.?\\\\b|\\\\bBachelor of Commerce\\\\b", "B.Com");
+        patterns.put("\\\\bM\\\\.?\\\\s*A\\\\.?\\\\s*(?:\\\\(?JMC\\\\)?|Journalism)", "MA JMC");
+        patterns.put("\\\\bM\\\\.?\\\\s*A\\\\.?\\\\s*Mass\\\\s*Comm", "MA Mass Comm");
+        patterns.put("\\\\bM\\\\.?\\\\s*A\\\\.?\\\\s*English\\\\b", "MA English");
+        patterns.put("\\\\bM\\\\.?\\\\s*A\\\\.?\\\\s*Economics\\\\b", "MA Economics");
+        patterns.put("\\\\bM\\\\.?\\\\s*A\\\\.?\\\\s*Sociology\\\\b", "MA Sociology");
+        patterns.put("\\\\bM\\\\.?\\\\s*A\\\\.?\\\\s*Political\\\\s*Science\\\\b", "MA Political Science");
+        patterns.put("\\\\bB\\\\.?\\\\s*A\\\\.?\\\\s*English\\\\b", "BA English");
+        patterns.put("\\\\bB\\\\.?\\\\s*A\\\\.?\\\\s*Economics\\\\b", "BA Economics");
+        patterns.put("\\\\bM\\\\.?\\\\s*Sc\\\\.?\\\\s*(?:Mathematics|Maths)\\\\b", "M.Sc Mathematics");
+        patterns.put("\\\\bM\\\\.?\\\\s*Sc\\\\.?\\\\s*Geography\\\\b", "M.Sc Geography");
+        patterns.put("\\\\bB\\\\.?\\\\s*Sc\\\\.?\\\\b|\\\\bBachelor of Science\\\\b", "B.Sc");
+        patterns.put("\\\\bB\\\\.?\\\\s*A\\\\.?\\\\b|\\\\bBachelor of Arts\\\\b", "BA");
+        patterns.put("\\\\bP\\\\.?\\\\s*G\\\\.?\\\\s*D\\\\.?\\\\s*M\\\\.?\\\\b", "PGDM");
+        patterns.put("\\\\bExecutive\\\\s+MBA\\\\b", "Executive MBA");
 
         for (Map.Entry<String, String> entry : patterns.entrySet()) {
             if (Pattern.compile(entry.getKey(), Pattern.CASE_INSENSITIVE).matcher(text == null ? "" : text).find()) {
@@ -190,8 +190,8 @@ public class UniversalIngestionService {
         return curr;
     }
 
-    public List> buildProvisionalYtbpRows(String university, String intakeBatch, String program) {
-        Matcher ym = Pattern.compile("(202\\d)").matcher(intakeBatch);
+    public List<Map<String, Object>> buildProvisionalYtbpRows(String university, String intakeBatch, String program) {
+        Matcher ym = Pattern.compile("(202\\\\d)").matcher(intakeBatch);
         int yr = ym.find() ? Integer.parseInt(ym.group(1)) : 2026;
         boolean isJan = intakeBatch.trim().toLowerCase(Locale.ROOT).startsWith("jan");
         LocalDate anchor = isJan ? LocalDate.of(yr, 1, 15) : LocalDate.of(yr, 7, 15);
@@ -205,7 +205,7 @@ public class UniversalIngestionService {
             {"Exam Department", "Term-End Examinations", "Provisional Term-End Exam & Hall Ticket Readiness (YTBP)", 110, 135}
         };
 
-        List> rows = new ArrayList<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
         for (Object[] tpl : templates) {
             LocalDate s = anchor.plusDays((int) tpl[3]);
             LocalDate e = anchor.plusDays((int) tpl[4]);
