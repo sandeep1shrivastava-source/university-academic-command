@@ -178,17 +178,6 @@ public class UniversalIngestionService {
         return found.isEmpty() ? List.of("MBA") : found;
     }
 
-    public String computeAcademicSession(String batchLabel, String semLabel) {
-        Matcher mb = Pattern.compile("^(Jan|July)\\s+(202\\d)$", Pattern.CASE_INSENSITIVE).matcher(batchLabel.trim());
-        if (!mb.find()) return batchLabel + " Session";
-        String mon = mb.group(1).substring(0, 1).toUpperCase() + mb.group(1).substring(1).toLowerCase();
-        int baseYr = Integer.parseInt(mb.group(2));
-        Matcher ms = Pattern.compile("(\\d+)").matcher(semLabel == null ? "1" : semLabel);
-        int semNum = ms.find() ? Integer.parseInt(ms.group(1)) : 1;
-        int effYr = baseYr + ((semNum - 1) / 2);
-        return "Jan".equalsIgnoreCase(mon) ? ("Jan " + effYr + " – June " + effYr) : ("July " + effYr + " – June " + (effYr + 1));
-    }
-
     public LocalDate addWorkingDays(LocalDate start, int workingDays) {
         LocalDate curr = start;
         int added = 0;
