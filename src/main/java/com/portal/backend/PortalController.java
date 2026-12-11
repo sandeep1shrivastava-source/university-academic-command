@@ -151,8 +151,7 @@ public class PortalController {
             act.category = (String) m.get("category");
             act.title = (String) m.get("title");
             act.displayDate = (String) m.get("displayDate");
-            // Default target end date within 5 working days so SLA sweep can be tested immediately
-            act.endDate = LocalDate.now().plusDays(4).toString();
+            act.endDate = (String) m.getOrDefault("endDate", LocalDate.now().plusDays(4).toString());
             act.status = "Planned";
             act.lastUpdatedBy = actorEmail;
             saved.add(activityRepo.save(act));
@@ -171,7 +170,7 @@ public class PortalController {
             liveService.broadcastRefresh("New calendar synced by " + actorEmail);
         }
 
-        return Map.of("count", saved.size(), "milestones", saved);
+        return Map.of("count", saved.size(), "activities", saved, "milestones", saved);
     }
 
     @PutMapping("/activities/{id}")
