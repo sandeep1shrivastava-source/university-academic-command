@@ -1,5 +1,7 @@
 package com.portal.backend;
 
+
+import java.util.concurrent.CompletableFuture;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -54,7 +56,7 @@ public class EmailAndLiveService {
             }
             msg.setSubject(subject);
             msg.setText(body);
-            mailSender.send(msg);
+            CompletableFuture.runAsync(() -> { try { mailSender.send(msg); } catch (Exception ex) { System.err.println("[OTP-Mail] Async dispatch skipped/failed: " + ex.getMessage()); } });
             return true;
         } catch (Exception e) {
             System.err.println("SMTP Dispatch Warning: " + e.getMessage());
