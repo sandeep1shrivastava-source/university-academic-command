@@ -158,6 +158,13 @@ public class PortalController {
         }
 
         if (!saved.isEmpty()) {
+            String uName = saved.get(0).university;
+            boolean exists = uniRepo.findAll().stream().anyMatch(u -> u.name != null && u.name.equalsIgnoreCase(uName));
+            if (!exists && uName != null && !uName.isBlank()) {
+                University nu = new University();
+                nu.name = uName;
+                uniRepo.save(nu);
+            }
             DepositoryDocument doc = new DepositoryDocument();
             doc.university = saved.get(0).university;
             doc.admissionBatch = saved.get(0).admissionBatch;
