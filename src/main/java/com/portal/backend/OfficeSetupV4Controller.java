@@ -73,6 +73,8 @@ public class OfficeSetupV4Controller {
         }
     }
 
+    @GetMapping("/health") public Map<String, String> health() { return Map.of("status", "UP", "portal", "Academic Operations"); }
+
     @GetMapping("/config")
     public Map<String, Object> getOfficeConfig() {
         return Map.of(
