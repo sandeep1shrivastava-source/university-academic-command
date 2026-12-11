@@ -36,7 +36,7 @@ public class GovernanceParityController {
         String uni = payload.getOrDefault("university", "");
         String batch = payload.getOrDefault("intakeBatch", "July 2026");
         String emails = payload.getOrDefault("allianceEmails", "");
-        String adminName = payload.getOrDefault("adminName", "Admin Portal Manager");
+        String adminName = payload.getOrDefault("adminName", "Dr. Sandeep Shrivastava (Associate Director)");
         String reason = payload.getOrDefault("reason", "Automated 5-Working-Day Follow-Up Reminder");
 
         LocalDate today = LocalDate.now();

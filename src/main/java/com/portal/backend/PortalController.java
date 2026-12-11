@@ -44,10 +44,10 @@ public class PortalController {
     @PostConstruct
     public void seedInitialData() {
         if (userRepo.findByEmailIgnoreCase("sandeep1.shrivastava@upgrad.com").isEmpty()) {
-            saveUser("Sandeep Shrivastava", "sandeep1.shrivastava@upgrad.com", "ADMIN_PORTAL_MANAGER", "");
+            saveUser("Sandeep Shrivastava", "sandeep1.shrivastava@upgrad.com", "Associate Director", "");
         }
         if (userRepo.count() <= 1) {
-            saveUser("Dr. R. K. Sharma", "admin@university-ops.edu.in", "ADMIN_PORTAL_MANAGER", "");
+            saveUser("Dr. R. K. Sharma", "admin@university-ops.edu.in", "Associate Director", "");
             saveUser("Sneha Deshmukh", "lms.manager@university-ops.edu.in", "LMS_MANAGER", "sandeep1.shrivastava@upgrad.com");
             saveUser("Anand Kulkarni", "session.manager@university-ops.edu.in", "SESSION_MANAGER", "sandeep1.shrivastava@upgrad.com");
             saveUser("Prof. Meera Nair", "exam.manager@university-ops.edu.in", "EXAM_MANAGER", "sandeep1.shrivastava@upgrad.com");
