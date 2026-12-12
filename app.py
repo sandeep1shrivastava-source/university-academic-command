@@ -2346,6 +2346,112 @@ elif active_stage == 5:
     html_report = f"<html><body style='font-family:sans-serif;padding:24px;'><h2>Multi-University Academic Governance Report</h2>{export_df.to_html(index=False)}</body></html>"
     exp_c2.download_button("📄 Download Executive Audit Summary (HTML)", data=html_report.encode("utf-8"), file_name=f"Governance_Audit_{date.today().isoformat()}.html", mime="text/html", use_container_width=True)
 
+    st.divider()
+    st.markdown("#### 🗂️ Archived Academic Calendars in Central Depository")
+    visible_depository = [
+        d
+        for d in st.session_state.depository
+        if ("ALL" in allowed_unis or d["university"] in allowed_unis)
+        and (sel_uni == "All" or d["university"] == sel_uni)
+        and (sel_batch == "All" or sel_batch in d.get("admissionBatch", ""))
+    ]
+
+    if not visible_depository:
+        st.info("No deposited academic calendars match the current University / Batch filter.")
+    else:
+        dep_table_df = pd.DataFrame(
+            [
+                {
+                    "Vault ID": d["id"],
+                    "University": d["university"],
+                    "Admission Batch": d["admissionBatch"],
+                    "Academic Session": d["academicSession"],
+                    "Semester Scope": d["semester"],
+                    "Source File": d["fileName"],
+                    "Source Type": d["sourceType"],
+                    "Milestones": d["extractedCount"],
+                    "Uploaded By": d["uploadedBy"],
+                    "Uploaded At": d["uploadedAt"],
+                    "Status": d["status"],
+                }
+                for d in visible_depository
+            ]
+        )
+        st.dataframe(dep_table_df, use_container_width=True, hide_index=True)
+
+        # Admin-Only Calendar Deletion Controls
+        if perms.get("can_upload_calendar", False):
+            with st.expander("🗑️ Admin Action: Delete Deposited Academic Calendar", expanded=False):
+                st.caption(
+                    "Remove an erroneous, superseded, or expired academic calendar from the Central Depository. "
+                    "You can also choose whether to purge its associated milestones from the Master Schedule."
+                )
+                dep_choice_map = {
+                    f"{d['university']} | {d['admissionBatch']} ({d['semester']}) — {d['fileName']} [{d['id']}]": d
+                    for d in visible_depository
+                }
+                chosen_dep_label = st.selectbox(
+                    "Select Academic Calendar to Delete",
+                    options=list(dep_choice_map.keys()),
+                    key="admin_delete_cal_select",
+                )
+                target_dep = dep_choice_map[chosen_dep_label]
+
+                del_c1, del_c2 = st.columns(2)
+                purge_linked_milestones = del_c1.checkbox(
+                    "Also delete associated milestones from Master Schedule",
+                    value=True,
+                    key="admin_delete_cal_purge_acts",
+                )
+                confirm_cal_delete = del_c2.checkbox(
+                    f"Confirm permanent deletion of '{target_dep['fileName']}'",
+                    value=False,
+                    key="admin_delete_cal_confirm",
+                )
+
+                if st.button(
+                    "🗑️ Delete Selected Academic Calendar",
+                    type="primary",
+                    disabled=not confirm_cal_delete,
+                    key="admin_delete_cal_btn",
+                ):
+                    st.session_state.depository = [
+                        d for d in st.session_state.depository if d["id"] != target_dep["id"]
+                    ]
+                    removed_act_count = 0
+                    if purge_linked_milestones:
+                        before_len = len(st.session_state.activities)
+                        st.session_state.activities = [
+                            a
+                            for a in st.session_state.activities
+                            if not (
+                                a["university"] == target_dep["university"]
+                                and a["admissionBatch"] in target_dep["admissionBatch"]
+                            )
+                        ]
+                        removed_act_count = before_len - len(st.session_state.activities)
+
+                    # Re-activate Alliance 5-working-day tracker if no calendar remains for this university/batch
+                    remaining_for_uni = [
+                        d
+                        for d in st.session_state.depository
+                        if d["university"] == target_dep["university"]
+                        and target_dep["admissionBatch"] in d.get("admissionBatch", "")
+                    ]
+                    if not remaining_for_uni:
+                        for t_key, t_info in st.session_state.alliance_reminder_tracker.items():
+                            if t_info["university"] == target_dep["university"]:
+                                t_info["status"] = "Awaiting Official Calendar Update"
+                                t_info["nextReminderDate"] = date.today().isoformat()
+
+                    st.success(
+                        f"Deleted calendar '{target_dep['fileName']}' ({target_dep['university']}) from Central Depository"
+                        + (f" and purged {removed_act_count} linked milestone(s)." if purge_linked_milestones else ".")
+                    )
+                    st.rerun()
+        else:
+            st.caption("🔒 Read-Only Vault: Only Associate Directors / Admin Portal Managers can delete deposited calendars.")
+
 
 # ============================================================================
 # STAGE 7 (idx=6): USER CREDENTIALS, REPORTING MANAGER CC & ALLIANCE PARTNERS
