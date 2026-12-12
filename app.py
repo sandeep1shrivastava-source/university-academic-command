@@ -1897,10 +1897,26 @@ if active_stage == 0:
                     ["➕ Append / Add New Milestones (Keep Existing)", "🔄 Replace Existing Milestones for Matching University / Batch / Semester"],
                     horizontal=True,
                 )
-                auto_email_managers = st.checkbox("📧 Automatically Email Respective Managers (with Reporting Manager CC) to Update Deadlines", value=True)
+                auto_email_managers = st.checkbox("📧 Send Selective SLA Commitment Emails (with Reporting Manager CC) for this University", value=True)
+                extracted_depts_present = sorted(list({x["department"] for x in preview_list}))
+                selected_notify_depts = []
+                notify_alliance_on_sync = True
+                if auto_email_managers:
+                    sel_em_c1, sel_em_c2 = st.columns([1.6, 1.0])
+                    selected_notify_depts = sel_em_c1.multiselect(
+                        "Select Departments to Notify for this University",
+                        options=extracted_depts_present,
+                        default=extracted_depts_present,
+                        key="step1_selective_depts",
+                    )
+                    notify_alliance_on_sync = sel_em_c2.checkbox(
+                        "🤝 Also Notify University Alliance Partner",
+                        value=True,
+                        key="step1_notify_alliance",
+                    )
 
                 c_s1, c_s2 = st.columns([1.6, 0.7])
-                if c_s1.button("✅ Sync to Master Schedule & Notify Managers", type="primary", use_container_width=True):
+                if c_s1.button("✅ Sync to Master Schedule & Notify Selected", type="primary", use_container_width=True):
                     target_u = preview_list[0]["university"]
                     if target_u and target_u != "Unassigned University (Select from Dropdown)" and not any(u["name"] == target_u for u in st.session_state.universities):
                         st.session_state.universities.append(
@@ -1952,9 +1968,11 @@ if active_stage == 0:
                         st.session_state.depository.insert(0, new_dep_entry)
 
                     email_summaries = []
-                    if auto_email_managers:
-                        for dept_key in sorted(list({x["department"] for x in preview_list})):
+                    if auto_email_managers and selected_notify_depts:
+                        for dept_key in selected_notify_depts:
                             dept_tasks = [x for x in preview_list if x["department"] == dept_key]
+                            if not dept_tasks:
+                                continue
                             _, mail_msg = send_sla_commitment_email_to_members(
                                 recipients=get_dynamic_recipients_for_dept(dept_key),
                                 department_name=dept_key,
@@ -1965,17 +1983,18 @@ if active_stage == 0:
                             )
                             email_summaries.append(f"{dept_key}: {mail_msg}")
 
+                    for b_lbl in batches_in_ext:
+                        t_key = f"{target_u}||{b_lbl}"
+                        if t_key in st.session_state.alliance_reminder_tracker:
+                            st.session_state.alliance_reminder_tracker[t_key]["status"] = "✅ Calendar Uploaded (Reminders Stopped)"
+
                     alliance_recips = get_alliance_partners_for_uni(target_u)
-                    if alliance_recips:
-                        for b_lbl in batches_in_ext:
-                            t_key = f"{target_u}||{b_lbl}"
-                            if t_key in st.session_state.alliance_reminder_tracker:
-                                st.session_state.alliance_reminder_tracker[t_key]["status"] = "✅ Calendar Uploaded (Reminders Stopped)"
+                    if auto_email_managers and notify_alliance_on_sync and alliance_recips:
                         _, ap_msg = send_workflow_notification_email(
                             recipients=alliance_recips,
                             subject=f"[Schedule Updated] Academic Calendar Published for {target_u} ({', '.join(batches_in_ext)})",
                             headline=f"University Academic Calendar Synced — {target_u}",
-                            body_intro=f"Admin <strong>{user['name']}</strong> has uploaded the academic calendar for <strong>{target_u}</strong> ({', '.join(batches_in_ext)}). 5-working-day reminders are now stopped.",
+                            body_intro=f"Associate Director <strong>{user['name']}</strong> has uploaded the academic calendar for <strong>{target_u}</strong> ({', '.join(batches_in_ext)}). 5-working-day reminders are now stopped.",
                             task_rows=preview_list[:8],
                             cta_note="Verify the extracted dates in the portal.",
                             cc_recipients=get_dynamic_cc_for_dept("ALLIANCE_PARTNER"),
@@ -2040,12 +2059,93 @@ elif active_stage == 1:
             due_reminders.append(t_info)
 
     with st.container(border=True):
-        rem_c1, rem_c2 = st.columns([2.8, 1.2])
-        rem_c1.markdown(f"#### 🤝 University Alliance Partner 5-Working-Day Reminder Engine  \n**{len(due_reminders)} university intake(s)** due for a 5-working-day reminder today (`{today_str}`).")
-        if rem_c2.button(f"🔔 Dispatch Due 5-Working-Day Reminders ({len(due_reminders)})", type="primary", disabled=(len(due_reminders) == 0), use_container_width=True):
+        st.markdown("#### 🎯 University-Wise Selective Email & 5-Working-Day Reminder Dispatch")
+        st.caption(
+            f"**{len(due_reminders)} university intake(s)** due for a 5-working-day Alliance reminder today (`{today_str}`). "
+            "Select specific university(ies) below to dispatch targeted Alliance Partner reminders or Department SLA commitment notices."
+        )
+        all_visible_unis = [
+            u["name"]
+            for u in st.session_state.universities
+            if ("ALL" in allowed_unis or u["name"] in allowed_unis) and (sel_uni == "All" or u["name"] == sel_uni)
+        ]
+        due_uni_names = [d["university"] for d in due_reminders if d["university"] in all_visible_unis]
+
+        sel_c1, sel_c2 = st.columns([1.8, 1.2])
+        target_selective_unis = sel_c1.multiselect(
+            "1️⃣ Select Target University(ies) for Email / Reminder",
+            options=all_visible_unis,
+            default=due_uni_names[:1] if due_uni_names else (all_visible_unis[:1] if all_visible_unis else []),
+            key="step2_selective_unis",
+        )
+        all_dept_names = [d["name"] for d in st.session_state.office_departments]
+        target_selective_depts = sel_c2.multiselect(
+            "2️⃣ Select Department(s) (for SLA Commitment Reminder)",
+            options=all_dept_names,
+            default=all_dept_names,
+            key="step2_selective_depts",
+        )
+
+        btn_c1, btn_c2, btn_c3 = st.columns([1.2, 1.3, 1.1])
+        trk_batch_target = "July 2026" if effective_batch in ["All", "All Intakes"] else effective_batch
+
+        if btn_c1.button(
+            f"🤝 Send Alliance Reminder to Selected ({len(target_selective_unis)})",
+            type="primary",
+            disabled=(len(target_selective_unis) == 0),
+            use_container_width=True,
+        ):
+            sent_logs = []
+            for u_name in target_selective_unis:
+                _, msg_ap = send_alliance_partner_schedule_email(
+                    u_name,
+                    trk_batch_target,
+                    "Selective University-Wise 5-Working-Day Follow-Up Reminder",
+                    user["name"],
+                )
+                sent_logs.append(f"**{u_name}**: {msg_ap}")
+            st.success("✅ Dispatched University-Wise Alliance Partner Reminder(s):\n\n" + "\n".join(f"- {x}" for x in sent_logs))
+            st.rerun()
+
+        if btn_c2.button(
+            f"📧 Send Selective Dept SLA Notice ({len(target_selective_unis)} Uni)",
+            disabled=(len(target_selective_unis) == 0 or len(target_selective_depts) == 0),
+            use_container_width=True,
+        ):
+            sla_logs = []
+            for u_name in target_selective_unis:
+                for d_name in target_selective_depts:
+                    matching_tasks = [
+                        a
+                        for a in st.session_state.activities
+                        if a["university"] == u_name
+                        and a["department"] == d_name
+                        and (effective_batch in ["All", "All Intakes"] or a["admissionBatch"] == effective_batch)
+                        and a["status"] not in ["Completed", "Closed / Verified"]
+                    ]
+                    if not matching_tasks:
+                        sla_logs.append(f"**{u_name} ({d_name})**: Skipped (no pending tasks)")
+                        continue
+                    _, msg_sla = send_sla_commitment_email_to_members(
+                        recipients=get_dynamic_recipients_for_dept(d_name),
+                        department_name=d_name,
+                        university_name=u_name,
+                        admin_name=user["name"],
+                        task_rows=matching_tasks,
+                        cc_recipients=get_dynamic_cc_for_dept(d_name),
+                    )
+                    sla_logs.append(f"**{u_name} ({d_name})**: {msg_sla}")
+            st.success("✅ Selective University-Wise SLA Notices Processed:\n\n" + "\n".join(f"- {x}" for x in sla_logs))
+            st.rerun()
+
+        if btn_c3.button(
+            f"🔔 Run All Due 5-Day Reminders ({len(due_reminders)})",
+            disabled=(len(due_reminders) == 0),
+            use_container_width=True,
+        ):
             for d_item in due_reminders:
                 send_alliance_partner_schedule_email(d_item["university"], d_item["intakeBatch"], "Automated 5-Working-Day Follow-Up Reminder", user["name"])
-            st.success(f"Dispatched {len(due_reminders)} Alliance Partner reminder(s) & scheduled next follow-up in 5 working days!")
+            st.success(f"Dispatched {len(due_reminders)} due Alliance Partner reminder(s) & scheduled next follow-up in 5 working days!")
             st.rerun()
 
     index_rows = []
