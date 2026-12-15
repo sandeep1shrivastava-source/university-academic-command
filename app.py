@@ -1,1621 +1,1712 @@
+﻿"""
+Multi-University Academic Command & Depository Portal (Streamlit Python Edition)
+---------------------------------------------------------------------------------
+Features:
+1. Institutional SSO & 6-Digit OTP Login Gateway with Role-Based Access Control (RBAC):
+   - Admin Portal Manager, LMS Manager, Online Session Manager, Exam Manager, Academic Auditor
+2. Sequential Operational Workflow:
+   - Step 1: Calendar Upload & Auto-Extraction (Local PDF/DOCX/CSV/TXT/ZIP or Google Drive Link + Inline New University Onboarding)
+   - Step 2: Multi-University Command Center & Cross-University Overlap/Clash Radar
+   - Step 3: Unified Schedule & Intermediate Bridge Activities (supports YTBP & NYP statuses)
+   - Step 4: Sequential Department Execution Workboards (LMS Operations -> Online Session Dept -> Exam Department)
+   - Step 5: HOD Outcome Date Extraction (In Advance / On Time / Delayed) & Semester Session Closure
+   - Step 6: Central Depository & Linked Activity Reports Vault (CSV & HTML Governance Report Exports)
+"""
+
 import io
 import os
 import re
-import ssl
-import json
-import time
 import random
 import smtplib
-import zipfile
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
+from demo_guards import confirm_destructive_action, render_demo_sidebar
+from email.message import EmailMessage
 from datetime import datetime, date, timedelta
-
 import pandas as pd
 import requests
 import streamlit as st
 
+# Optional PDF / DOCX parsers if installed in environment
 try:
     from pypdf import PdfReader
-except Exception:
+except ImportError:
     PdfReader = None
 
 try:
     import docx
-except Exception:
+except ImportError:
     docx = None
 
-try:
-    from PIL import Image
-    import pytesseract
-except Exception:
-    Image = None
-    pytesseract = None
-
-
 # ============================================================================
-# PAGE CONFIG & EXECUTIVE OBSIDIAN + CRIMSON DESIGN SYSTEM (v4.0)
+# PAGE CONFIG & CLEAN STYLING
 # ============================================================================
 st.set_page_config(
-    page_title="Multi-University Academic Operations & Depository",
+    page_title="Multi-University Academic Command & Depository",
     page_icon="🎓",
     layout="wide",
     initial_sidebar_state="expanded",
 )
+render_demo_sidebar()
 
 st.markdown(
     """
     <style>
-      .stApp { background-color: #F4F6F9; color: #111827; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
-      section[data-testid="stSidebar"] { background-color: #111827 !important; border-right: 1px solid #1F2937; }
-      section[data-testid="stSidebar"] p,
-      section[data-testid="stSidebar"] span,
-      section[data-testid="stSidebar"] label,
-      section[data-testid="stSidebar"] h1,
-      section[data-testid="stSidebar"] h2,
-      section[data-testid="stSidebar"] h3,
-      section[data-testid="stSidebar"] div[data-testid="stMarkdownContainer"] { color: #F9FAFB !important; }
-      section[data-testid="stSidebar"] code {
-        background-color: #1F2937 !important;
-        color: #F9FAFB !important;
-        border: 1px solid #374151 !important;
-        padding: 3px 8px !important;
-        border-radius: 6px !important;
-      }
-      section[data-testid="stSidebar"] div[data-testid="stAlert"] {
-        background-color: rgba(229, 25, 55, 0.22) !important;
-        border: 1px solid rgba(229, 25, 55, 0.65) !important;
-      }
-      section[data-testid="stSidebar"] div[data-testid="stAlert"] * { color: #FFFFFF !important; }
-      .sidebar-profile-card {
-        background: linear-gradient(145deg, #1F2937 0%, #111827 100%);
-        border: 1px solid #374151;
-        border-left: 4px solid #E51937;
-        border-radius: 12px;
-        padding: 14px;
-        margin-bottom: 12px;
-      }
-      .sidebar-role-pill {
-        display: inline-block;
-        background: rgba(229, 25, 55, 0.25);
-        border: 1px solid #E51937;
-        color: #FFFFFF !important;
-        font-weight: 700;
-        font-size: 0.78rem;
-        padding: 4px 10px;
-        border-radius: 8px;
-        margin-top: 6px;
-      }
-      .sidebar-email-pill {
-        display: block;
-        background: #0F172A;
-        border: 1px solid #334155;
-        color: #E2E8F0 !important;
-        font-family: monospace;
-        font-size: 0.74rem;
-        padding: 5px 8px;
-        border-radius: 6px;
-        margin-top: 7px;
-        word-break: break-all;
-      }
-      .hero-banner {
-        background: linear-gradient(135deg, #111827 0%, #1E293B 65%, #111827 100%);
-        padding: 20px 26px;
-        border-radius: 16px;
-        color: #FFFFFF;
-        margin-bottom: 16px;
-        border-bottom: 4px solid #E51937;
-        box-shadow: 0 10px 25px -5px rgba(17, 24, 39, 0.2);
-      }
-      .hero-banner h2, .hero-banner p, .hero-banner span { color: #FFFFFF !important; }
-      div[data-testid="stMetric"] {
-        background-color: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-top: 3px solid #1E293B;
-        border-radius: 14px;
-        padding: 14px 16px;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
-      }
-      .stButton > button[kind="primary"] {
-        background-color: #E51937 !important;
-        border-color: #E51937 !important;
-        color: #FFFFFF !important;
-        font-weight: 700 !important;
-        border-radius: 10px !important;
-      }
-      .stButton > button[kind="primary"]:hover {
-        background-color: #C8102E !important;
-        border-color: #C8102E !important;
-      }
+        .main-header {
+            background: linear-gradient(90deg, #0f172a 0%, #1e1b4b 100%);
+            color: #ffffff;
+            padding: 1.1rem 1.5rem;
+            border-radius: 14px;
+            margin-bottom: 1rem;
+        }
+        .main-header h2 {
+            margin: 0;
+            font-size: 1.35rem;
+            color: #ffffff;
+        }
+        .main-header p {
+            margin: 0.25rem 0 0 0;
+            font-size: 0.82rem;
+            color: #cbd5e1;
+        }
+        .badge-advance { background:#dcfce7; color:#166534; padding:2px 8px; border-radius:999px; font-weight:700; font-size:0.75rem; }
+        .badge-ontime  { background:#ccfbf1; color:#115e59; padding:2px 8px; border-radius:999px; font-weight:700; font-size:0.75rem; }
+        .badge-delayed { background:#ffe4e6; color:#9f1239; padding:2px 8px; border-radius:999px; font-weight:700; font-size:0.75rem; }
+        .card-box {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 0.75rem;
+        }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-
 # ============================================================================
-# RBAC & DEFAULT CREDENTIALS (INCLUDING CONTENT CREATION DEPT)
+# ROLE-BASED ACCESS CONTROL (RBAC) DEFINITIONS
 # ============================================================================
 ROLE_PERMISSIONS = {
     "ADMIN_PORTAL_MANAGER": {
-        "label": "Associate Director / Admin Manager",
+        "label": "Admin Portal Manager",
         "can_upload_calendar": True,
-        "can_manage_users": True,
+        "can_add_university": True,
         "can_edit_all_depts": True,
-        "allowed_departments": [
-            "Content Creation Dept",
-            "LMS Operations",
-            "Online Session Dept",
-            "Exam Department",
-        ],
-        "default_stage": 0,
-    },
-    "CONTENT_MANAGER": {
-        "label": "Content Creation Manager",
-        "can_upload_calendar": False,
-        "can_manage_users": False,
-        "can_edit_all_depts": False,
-        "allowed_departments": ["Content Creation Dept"],
-        "default_stage": 3,
+        "can_approve_reports": True,
+        "allowed_departments": ["Admin Portal", "LMS Operations", "Online Session Dept", "Exam Department"],
+        "description": "Full access across all universities, calendar ingestion, onboarding & all departments.",
     },
     "LMS_MANAGER": {
-        "label": "LMS Operations Manager",
+        "label": "LMS Manager",
         "can_upload_calendar": False,
-        "can_manage_users": False,
+        "can_add_university": False,
         "can_edit_all_depts": False,
+        "can_approve_reports": False,
         "allowed_departments": ["LMS Operations"],
-        "default_stage": 3,
+        "description": "Manages 48-hr LMS access SLAs, self-learning content upload & assignment portals.",
     },
     "SESSION_MANAGER": {
         "label": "Online Session Manager",
         "can_upload_calendar": False,
-        "can_manage_users": False,
+        "can_add_university": False,
         "can_edit_all_depts": False,
+        "can_approve_reports": False,
         "allowed_departments": ["Online Session Dept"],
-        "default_stage": 3,
+        "description": "Plans PCP live sessions, orientation webinars, faculty rostering & discussion forums.",
     },
     "EXAM_MANAGER": {
-        "label": "Exam Department Manager",
+        "label": "Exam Manager",
         "can_upload_calendar": False,
-        "can_manage_users": False,
+        "can_add_university": False,
         "can_edit_all_depts": False,
+        "can_approve_reports": True,
         "allowed_departments": ["Exam Department"],
-        "default_stage": 3,
+        "description": "Plans CIA cutoffs, mock tests, term-end exam schedules, proctoring & result releases.",
     },
     "AUDITOR": {
         "label": "Academic Auditor",
         "can_upload_calendar": False,
-        "can_manage_users": False,
+        "can_add_university": False,
         "can_edit_all_depts": False,
+        "can_approve_reports": True,
+        "can_manage_users": False,
         "allowed_departments": [],
-        "default_stage": 1,
+        "description": "Read-only governance oversight with full CSV & Audit Summary export permissions.",
     },
 }
 
-DEFAULT_USERS = [
-    {
-        "email": "sandeep.shrivastava@university-ops.edu.in",
-        "mobile": "+919800000001",
-        "name": "Dr. Sandeep Shrivastava",
-        "role": "ADMIN_PORTAL_MANAGER",
-        "universities": "All",
-    },
-    {
-        "email": "content.manager@university-ops.edu.in",
-        "mobile": "+919800000002",
-        "name": "Kavita Joshi (Content Creation)",
-        "role": "CONTENT_MANAGER",
-        "universities": "All",
-    },
-    {
-        "email": "lms.lead@university-ops.edu.in",
-        "mobile": "+919800000003",
-        "name": "Sneha Deshmukh (LMS)",
-        "role": "LMS_MANAGER",
-        "universities": "All",
-    },
-    {
-        "email": "session.lead@university-ops.edu.in",
-        "mobile": "+919800000004",
-        "name": "Anand Kulkarni (Live Sessions)",
-        "role": "SESSION_MANAGER",
-        "universities": "All",
-    },
-    {
-        "email": "exam.lead@university-ops.edu.in",
-        "mobile": "+919800000005",
-        "name": "Prof. Meera Nair (Exams)",
-        "role": "EXAM_MANAGER",
-        "universities": "All",
-    },
-    {
-        "email": "auditor@university-ops.edu.in",
-        "mobile": "+919800000006",
-        "name": "Vikramjit Rao (Audit)",
-        "role": "AUDITOR",
-        "universities": "All",
-    },
+# Ensure Admin Portal Manager also carries explicit user-management & closure flags
+ROLE_PERMISSIONS["ADMIN_PORTAL_MANAGER"]["can_manage_users"] = True
+ROLE_PERMISSIONS["LMS_MANAGER"]["can_manage_users"] = False
+ROLE_PERMISSIONS["SESSION_MANAGER"]["can_manage_users"] = False
+ROLE_PERMISSIONS["EXAM_MANAGER"]["can_manage_users"] = False
+
+
+def get_initial_users():
+    """
+    Loads authorized users from Streamlit Secrets ([authorized_users]) if configured,
+    merged with default fallback directory so you can manage access via st.secrets or UI.
+    """
+    secret_users = []
+    try:
+        raw_secret_users = st.secrets.get("authorized_users", None)
+        if raw_secret_users:
+            for idx, item in enumerate(raw_secret_users):
+                email_val = str(item.get("email", "")).strip().lower()
+                if not email_val:
+                    continue
+                role_val = str(item.get("role", "AUDITOR")).strip().upper()
+                if role_val not in ROLE_PERMISSIONS:
+                    role_val = "AUDITOR"
+                unis_raw = item.get("allowed_universities", ["ALL"])
+                if isinstance(unis_raw, str):
+                    unis_list = [u.strip() for u in unis_raw.split(",") if u.strip()] or ["ALL"]
+                else:
+                    unis_list = list(unis_raw) if unis_raw else ["ALL"]
+                secret_users.append(
+                    {
+                        "id": f"sec-usr-{idx + 1}",
+                        "name": str(item.get("name", email_val.split("@")[0].title())),
+                        "email": email_val,
+                        "mobile": str(item.get("mobile", "")).strip(),
+                        "role": role_val,
+                        "allowed_universities": unis_list,
+                        "sso_enabled": bool(item.get("sso_enabled", True)),
+                        "active": bool(item.get("active", True)),
+                        "source": "Streamlit Secrets",
+                    }
+                )
+    except Exception:
+        secret_users = []
+
+    if secret_users:
+        return secret_users
+
+    return [
+        {
+            "id": "usr-1",
+            "name": "Dr. R. K. Sharma",
+            "email": "admin@university-ops.edu.in",
+            "mobile": "+919820010001",
+            "role": "ADMIN_PORTAL_MANAGER",
+            "allowed_universities": ["ALL"],
+            "sso_enabled": True,
+            "active": True,
+            "source": "Default Directory",
+        },
+        {
+            "id": "usr-2",
+            "name": "Sneha Deshmukh",
+            "email": "lms.manager@university-ops.edu.in",
+            "mobile": "+919820010002",
+            "role": "LMS_MANAGER",
+            "allowed_universities": ["ALL"],
+            "sso_enabled": True,
+            "active": True,
+            "source": "Default Directory",
+        },
+        {
+            "id": "usr-3",
+            "name": "Anand Kulkarni",
+            "email": "session.manager@university-ops.edu.in",
+            "mobile": "+919820010003",
+            "role": "SESSION_MANAGER",
+            "allowed_universities": ["ALL"],
+            "sso_enabled": True,
+            "active": True,
+            "source": "Default Directory",
+        },
+        {
+            "id": "usr-4",
+            "name": "Prof. Meera Nair",
+            "email": "exam.manager@university-ops.edu.in",
+            "mobile": "+919820010004",
+            "role": "EXAM_MANAGER",
+            "allowed_universities": ["ALL"],
+            "sso_enabled": True,
+            "active": True,
+            "source": "Default Directory",
+        },
+        {
+            "id": "usr-5",
+            "name": "Vikramjit Rao",
+            "email": "auditor@university-ops.edu.in",
+            "mobile": "+919820010005",
+            "role": "AUDITOR",
+            "allowed_universities": ["ALL"],
+            "sso_enabled": True,
+            "active": True,
+            "source": "Default Directory",
+        },
+    ]
+
+
+def fetch_public_google_sheet_or_doc(url: str) -> tuple[bool, str]:
+    """
+    Fetches live CSV/text content from a Google Sheet or Google Doc link when shared
+    or authorized via Google SSO, falling back gracefully if private.
+    """
+    clean_url = (url or "").strip()
+    if not clean_url:
+        return False, ""
+    try:
+        # Convert Google Sheets /edit URL to /export?format=csv
+        sheet_match = re.search(r"docs\.google\.com/spreadsheets/d/([a-zA-Z0-9-_]+)", clean_url)
+        if sheet_match:
+            file_id = sheet_match.group(1)
+            export_url = f"https://docs.google.com/spreadsheets/d/{file_id}/export?format=csv"
+            resp = requests.get(export_url, timeout=8)
+            if resp.status_code == 200 and "<html" not in resp.text[:200].lower():
+                return True, resp.text
+
+        # Convert Google Docs /edit URL to /export?format=txt
+        doc_match = re.search(r"docs\.google\.com/document/d/([a-zA-Z0-9-_]+)", clean_url)
+        if doc_match:
+            file_id = doc_match.group(1)
+            export_url = f"https://docs.google.com/document/d/{file_id}/export?format=txt"
+            resp = requests.get(export_url, timeout=8)
+            if resp.status_code == 200 and "<html" not in resp.text[:200].lower():
+                return True, resp.text
+    except Exception:
+        pass
+    return False, ""
+
+
+def find_authorized_user(identifier: str):
+    """Look up an active user in the credential directory by email or mobile number."""
+    clean = (identifier or "").strip().lower()
+    digits = re.sub(r"\D", "", clean)
+    for u in st.session_state.authorized_users:
+        if not u.get("active", True):
+            continue
+        if u["email"].lower() == clean:
+            return u
+        u_digits = re.sub(r"\D", "", u.get("mobile", ""))
+        if digits and u_digits and (u_digits == digits or u_digits.endswith(digits[-10:])):
+            return u
+    return None
+
+
+def dispatch_otp_code(user_record: dict, otp_code: str) -> tuple[bool, str]:
+    """
+    Sends a real 6-digit OTP email if SMTP settings are configured in st.secrets['smtp'].
+    Otherwise returns (False, 'sandbox') so the portal shows a secure verification preview code.
+    """
+    if st.session_state.get("dry_run_mode", True):
+        return False, "Dry-Run Mode active (Toggle off in sidebar to send live SMTP OTP)"
+    try:
+        smtp_cfg = st.secrets.get("smtp", None)
+        if smtp_cfg and smtp_cfg.get("host") and smtp_cfg.get("username") and smtp_cfg.get("password"):
+            msg = EmailMessage()
+            msg["Subject"] = f"Your Academic Command Portal OTP: {otp_code}"
+            msg["From"] = smtp_cfg.get("from_email", smtp_cfg["username"])
+            msg["To"] = user_record["email"]
+            msg.set_content(
+                f"Hello {user_record['name']},\n\n"
+                f"Your one-time verification code (OTP) to access the Multi-University Academic Command Portal "
+                f"as {ROLE_PERMISSIONS[user_record['role']]['label']} is: {otp_code}\n\n"
+                f"This code expires in 5 minutes.\n"
+            )
+            with smtplib.SMTP(smtp_cfg["host"], int(smtp_cfg.get("port", 587)), timeout=10) as server:
+                server.starttls()
+                server.login(smtp_cfg["username"], smtp_cfg["password"])
+                server.send_message(msg)
+            return True, f"Live 6-digit OTP emailed to {user_record['email']}"
+    except Exception as exc:
+        return False, f"SMTP fallback active ({exc})"
+    return False, "Sandbox OTP mode (Configure [smtp] in Streamlit Secrets for live email delivery)"
+
+ALL_STATUS_OPTIONS = [
+    "YTBP",
+    "NYP",
+    "Planned",
+    "In Progress",
+    "Action Required",
+    "Completed",
+    "Closed / Verified",
+    "Delayed",
 ]
 
-INITIAL_UNIVERSITIES = [
-    {"id": "dypu", "name": "D.Y. Patil Deemed to be University, Navi Mumbai", "programs": ["MBA", "MCA", "BBA", "BCA"]},
-    {"id": "svu", "name": "Sri Venkateswara University (CDOE), Tirupati", "programs": ["M.Com", "M.A. English", "MBA"]},
-    {"id": "kuk", "name": "Kurukshetra University (CDOE)", "programs": ["MBA", "MCA", "M.Com", "BBA"]},
-    {"id": "cutn", "name": "Central University of Tamil Nadu (CUTN)", "programs": ["MBA", "M.Com", "M.A. English"]},
-    {"id": "vistas", "name": "VISTAS (Vels Institute of Science, Technology & Advanced Studies)", "programs": ["MBA", "MCA", "BBA", "BCA"]},
+CATEGORIES = [
+    "Orientation & Onboarding",
+    "LMS Provisioning & Content",
+    "Live Online Sessions / PCP",
+    "Bridge / Intermediate Activity",
+    "Internal Marks / CIA / Assignments",
+    "Mock Tests & Exam Prep",
+    "Term-End Examinations",
+    "Results & Progression",
 ]
 
-INITIAL_ACTIVITIES = [
-    {
-        "id": "dypu-cc-1",
-        "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
-        "admissionBatch": "Jan 2027",
-        "academicSession": "Jan 2027 – June 2027",
-        "program": "MBA",
-        "specialization": "General",
-        "semester": "Sem 1",
-        "department": "Content Creation Dept",
-        "category": "SLM & Study Material Delivery",
-        "title": "Deliver Sem 1 Verified SLM, E-Books & Study Guides to LMS Team",
-        "startDate": "2026-12-20",
-        "endDate": "2027-01-03",
-        "displayDate": "Before 03 Jan 2027 (Ahead of LMS Go-Live)",
-        "status": "In Progress",
-        "managerDeadline": "2027-01-02",
-        "owner": "Kavita Joshi (Content Creation)",
-        "notes": "Hand over unit-wise PDFs & e-content packages to LMS Operations for learner upload.",
-    },
-    {
-        "id": "dypu-s1-1",
-        "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
-        "admissionBatch": "Jan 2027",
-        "academicSession": "Jan 2027 – June 2027",
-        "program": "MBA",
-        "specialization": "General",
-        "semester": "Sem 1",
-        "department": "LMS Operations",
-        "category": "Orientation & Onboarding",
-        "title": "New LMS Access & SLM Upload (Within 48 Hrs of Verification)",
-        "startDate": "2027-01-05",
-        "endDate": "2027-01-31",
-        "displayDate": "January 2027 (Within 48 Hours)",
-        "status": "Completed",
-        "managerDeadline": "2027-01-25",
-        "owner": "Sneha Deshmukh (LMS)",
-        "notes": "Upload SLM received from Content Creation Dept & activate student login.",
-    },
-    {
-        "id": "dypu-s1-2",
-        "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
-        "admissionBatch": "Jan 2027",
-        "academicSession": "Jan 2027 – June 2027",
-        "program": "MBA",
-        "specialization": "General",
-        "semester": "Sem 1",
-        "department": "Online Session Dept",
-        "category": "Live Online Sessions / PCP",
-        "title": "Live Online Sessions & Discussion Forums",
-        "startDate": "2027-02-01",
-        "endDate": "2027-05-10",
-        "displayDate": "Feb 2027 to May 2027",
-        "status": "In Progress",
-        "managerDeadline": "2027-05-05",
-        "owner": "Anand Kulkarni (Live Sessions)",
-        "notes": "Weekend live PCP lectures & moderated discussion forums.",
-    },
-    {
-        "id": "dypu-s1-3",
-        "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
-        "admissionBatch": "Jan 2027",
-        "academicSession": "Jan 2027 – June 2027",
-        "program": "MBA",
-        "specialization": "General",
-        "semester": "Sem 1",
-        "department": "Exam Department",
-        "category": "Term-End Examinations",
-        "title": "CIA Cutoff (14 May) & 1st Semester End Online Examinations",
-        "startDate": "2027-05-14",
-        "endDate": "2027-05-31",
-        "displayDate": "CIA: 14 May | Exams: 15–31 May 2027",
-        "status": "Action Required",
-        "managerDeadline": "",
-        "owner": "Prof. Meera Nair (Exams)",
-        "notes": "Result Declaration: June 2027; 2nd Semester starts July 2027.",
-    },
-    {
-        "id": "svu-s1-1",
-        "university": "Sri Venkateswara University (CDOE), Tirupati",
-        "admissionBatch": "July 2026",
-        "academicSession": "July 2026 – June 2027",
-        "program": "M.Com",
-        "specialization": "General",
-        "semester": "Sem 1",
-        "department": "Online Session Dept",
-        "category": "Live Online Sessions / PCP",
-        "title": "Semester-I Commencement & PCP Live Academic Classes",
-        "startDate": "2026-10-17",
-        "endDate": "2027-01-31",
-        "displayDate": "17 Oct 2026 – 31 Jan 2027",
-        "status": "Completed",
-        "managerDeadline": "2027-01-26",
-        "owner": "Anand Kulkarni (Live Sessions)",
-        "notes": "Orientation on 17 Oct 2026; PCP classes through 31 Jan 2027.",
-    },
-    {
-        "id": "svu-s1-2",
-        "university": "Sri Venkateswara University (CDOE), Tirupati",
-        "admissionBatch": "July 2026",
-        "academicSession": "July 2026 – June 2027",
-        "program": "M.Com",
-        "specialization": "General",
-        "semester": "Sem 1",
-        "department": "Exam Department",
-        "category": "Term-End Examinations",
-        "title": "Sem-I Term End Online Examination & Result Declaration",
-        "startDate": "2027-03-03",
-        "endDate": "2027-04-20",
-        "displayDate": "Exams: 03 Mar 2027 | Results: 20 Apr 2027",
-        "status": "Completed",
-        "managerDeadline": "2027-04-15",
-        "owner": "Prof. Meera Nair (Exams)",
-        "notes": "Sem 2 commences 21 March 2027.",
-    },
-]
+# ============================================================================
+# INITIAL SEED DATA (UNIVERSITIES, ACTIVITIES, DEPOSITORY)
+# ============================================================================
+def get_initial_universities():
+    return [
+        {
+            "id": "dypu",
+            "name": "D.Y. Patil Deemed to be University, Navi Mumbai",
+            "shortName": "DYPU Online",
+            "location": "Navi Mumbai, Maharashtra",
+            "accreditation": "NAAC A++ | UGC-DEB Entitled",
+            "programs": ["MBA", "MCA", "BBA", "BCA"],
+            "specializations": ["General", "Finance", "Marketing", "Human Resource", "Data Science", "IT & Systems"],
+        },
+        {
+            "id": "svu",
+            "name": "Sri Venkateswara University (CDOE), Tirupati",
+            "shortName": "SVU CDOE",
+            "location": "Tirupati, Andhra Pradesh",
+            "accreditation": "NAAC A+ (3.31) | UGC-DEB Recognised",
+            "programs": ["M.Com", "M.A. English", "M.A. Economics", "M.Sc. Mathematics", "MBA"],
+            "specializations": ["General", "Accounting & Taxation", "Literature", "Applied Economics", "Pure Mathematics"],
+        },
+        {
+            "id": "kuk",
+            "name": "Kurukshetra University (CDOE)",
+            "shortName": "KUK Online",
+            "location": "Kurukshetra, Haryana",
+            "accreditation": "NAAC A++ | UGC-DEB Entitled",
+            "programs": ["MBA", "MCA", "M.Com", "BBA", "B.Com"],
+            "specializations": ["General", "Financial Management", "International Business", "Computer Applications"],
+        },
+        {
+            "id": "cutn",
+            "name": "Central University of Tamil Nadu (CDOE)",
+            "shortName": "CUTN CDOE",
+            "location": "Thiruvarur, Tamil Nadu",
+            "accreditation": "Central University | UGC-DEB Approved",
+            "programs": ["MBA", "M.Com", "M.A. English"],
+            "specializations": ["General", "Business Analytics", "Commerce"],
+        },
+        {
+            "id": "vistas",
+            "name": "VISTAS (Vels Institute of Science, Technology & Advanced Studies)",
+            "shortName": "VISTAS Online",
+            "location": "Chennai, Tamil Nadu",
+            "accreditation": "NAAC A | UGC-DEB Approved",
+            "programs": ["MBA", "MCA", "BBA", "BCA", "B.Com"],
+            "specializations": ["General", "Logistics & Supply Chain", "Business Analytics", "Finance"],
+        },
+    ]
 
-INITIAL_DEPOSITORY = [
-    {
-        "id": "dep-dypu-jan27",
-        "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
-        "admissionBatch": "Jan 2027",
-        "academicSession": "Jan 2027 – June 2027",
-        "semester": "Sem 1",
-        "fileName": "Academic Calendar (Jan 27).pdf",
-        "sourceType": "PDF Upload",
-        "uploadedBy": "Dr. Sandeep Shrivastava",
-        "uploadedAt": "2026-12-08 10:15 AM",
-        "extractedCount": 4,
-        "status": "Verified & Archived",
-    },
-    {
-        "id": "dep-svu-jul26",
-        "university": "Sri Venkateswara University (CDOE), Tirupati",
-        "admissionBatch": "July 2026",
-        "academicSession": "July 2026 – June 2027",
-        "semester": "Sem 1",
-        "fileName": "SVU Academic Callender (1).pdf",
-        "sourceType": "PDF Upload",
-        "uploadedBy": "Dr. Sandeep Shrivastava",
-        "uploadedAt": "2026-12-08 10:30 AM",
-        "extractedCount": 2,
-        "status": "Verified & Archived",
-    },
-]
+
+def get_initial_activities():
+    return [
+        # D.Y. Patil University (Jan 2027 - Sem 1)
+        {
+            "id": "dypu-s1-1",
+            "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
+            "admissionBatch": "Jan 2027",
+            "academicSession": "Jan 2027 – June 2027",
+            "program": "MBA",
+            "specialization": "General",
+            "semester": "Sem 1",
+            "department": "LMS Operations",
+            "category": "Orientation & Onboarding",
+            "title": "Orientation Session & New LMS Access (Within 48 Hrs of Fee/Doc Verification)",
+            "startDate": "2027-01-05",
+            "endDate": "2027-01-31",
+            "displayDate": "January 2027 (LMS within 48 Hours)",
+            "status": "Completed",
+            "owner": "LMS Manager",
+            "notes": "Subject to receipt of all mandatory documents, fee payment & eligibility norms.",
+            "deptPlans": [
+                {"dept": "LMS Operations", "task": "Configure automated 48-hr LMS credentials & e-SLM modules", "dueDate": "2027-01-07", "status": "Completed"},
+                {"dept": "Online Session Dept", "task": "Host live welcome webinar & LMS walkthrough", "dueDate": "2027-01-12", "status": "Completed"},
+            ],
+            "closureProof": None,
+        },
+        {
+            "id": "dypu-s1-2",
+            "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
+            "admissionBatch": "Jan 2027",
+            "academicSession": "Jan 2027 – June 2027",
+            "program": "MBA",
+            "specialization": "General",
+            "semester": "Sem 1",
+            "department": "Online Session Dept",
+            "category": "Live Online Sessions / PCP",
+            "title": "Live Online Sessions & Discussion Forums",
+            "startDate": "2027-02-01",
+            "endDate": "2027-05-10",
+            "displayDate": "Feb 2027 to May 2027",
+            "status": "In Progress",
+            "owner": "Online Session Manager",
+            "notes": "Weekend live lectures & moderated discussion forums as per website schedule.",
+            "deptPlans": [
+                {"dept": "Online Session Dept", "task": "Publish Feb-May Zoom/Teams session timetable on portal", "dueDate": "2027-01-28", "status": "Completed"},
+                {"dept": "LMS Operations", "task": "Sync recorded lecture links within 24 hrs of each live class", "dueDate": "2027-05-10", "status": "In Progress"},
+            ],
+            "closureProof": None,
+        },
+        {
+            "id": "dypu-s1-3",
+            "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
+            "admissionBatch": "Jan 2027",
+            "academicSession": "Jan 2027 – June 2027",
+            "program": "MBA",
+            "specialization": "General",
+            "semester": "Sem 1",
+            "department": "Exam Department",
+            "category": "Internal Marks / CIA / Assignments",
+            "title": "Continuous Internal Evaluation (CIA) Assignment Submission Cutoff",
+            "startDate": "2027-04-15",
+            "endDate": "2027-05-14",
+            "displayDate": "Submission Before 14th May 2027",
+            "status": "Action Required",
+            "owner": "Exam Manager",
+            "notes": "Hard deadline for Sem 1 CIA assignments on LMS before end-term exam hall ticket generation.",
+            "deptPlans": [
+                {"dept": "LMS Operations", "task": "Enable CIA rubric grading & plagiarism check on LMS", "dueDate": "2027-04-14", "status": "Completed"},
+                {"dept": "Exam Department", "task": "Lock CIA internal marks & export to Examination ERP", "dueDate": "2027-05-16", "status": "Planned"},
+            ],
+            "closureProof": None,
+        },
+        {
+            "id": "dypu-s1-4",
+            "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
+            "admissionBatch": "Jan 2027",
+            "academicSession": "Jan 2027 – June 2027",
+            "program": "MBA",
+            "specialization": "General",
+            "semester": "Sem 1",
+            "department": "Exam Department",
+            "category": "Term-End Examinations",
+            "title": "1st Semester End Online Examinations",
+            "startDate": "2027-05-15",
+            "endDate": "2027-05-31",
+            "displayDate": "15th May 2027 – 31st May 2027",
+            "status": "Planned",
+            "owner": "Exam Manager",
+            "notes": "AI-proctored online examination window for Jan 2027 Sem 1 cohort.",
+            "deptPlans": [],
+            "closureProof": None,
+        },
+        {
+            "id": "dypu-s1-5",
+            "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
+            "admissionBatch": "Jan 2027",
+            "academicSession": "Jan 2027 – June 2027",
+            "program": "MBA",
+            "specialization": "General",
+            "semester": "Sem 1",
+            "department": "Exam Department",
+            "category": "Results & Progression",
+            "title": "Sem 1 Result Declaration & Sem 2 Commencement",
+            "startDate": "2027-06-15",
+            "endDate": "2027-07-05",
+            "displayDate": "Results: June 2027 | Sem 2 Start: July 2027",
+            "status": "YTBP",
+            "owner": "Exam Manager",
+            "notes": "Exact result date YTBP; cohort promotes to Sem 2 in July 2027.",
+            "deptPlans": [],
+            "closureProof": None,
+        },
+        # D.Y. Patil University (July 2026 - Sem 2)
+        {
+            "id": "dypu-s2-1",
+            "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
+            "admissionBatch": "July 2026",
+            "academicSession": "July 2026 – June 2027",
+            "program": "MBA",
+            "specialization": "Finance",
+            "semester": "Sem 2",
+            "department": "LMS Operations",
+            "category": "Orientation & Onboarding",
+            "title": "Sem 2 Session Start & LMS Course Rollover",
+            "startDate": "2027-01-05",
+            "endDate": "2027-01-31",
+            "displayDate": "January 2027",
+            "status": "Completed",
+            "owner": "LMS Manager",
+            "notes": "New LMS access within 48 hours of Sem 2 fee & eligibility verification.",
+            "deptPlans": [],
+            "closureProof": None,
+        },
+        {
+            "id": "dypu-s2-2",
+            "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
+            "admissionBatch": "July 2026",
+            "academicSession": "July 2026 – June 2027",
+            "program": "MBA",
+            "specialization": "Finance",
+            "semester": "Sem 2",
+            "department": "Online Session Dept",
+            "category": "Live Online Sessions / PCP",
+            "title": "Sem 2 Live Online Sessions & Discussion Forums",
+            "startDate": "2027-02-01",
+            "endDate": "2027-05-10",
+            "displayDate": "Feb 2027 to May 2027",
+            "status": "In Progress",
+            "owner": "Online Session Manager",
+            "notes": "Core & Finance elective live classes.",
+            "deptPlans": [],
+            "closureProof": None,
+        },
+        {
+            "id": "dypu-s2-3",
+            "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
+            "admissionBatch": "July 2026",
+            "academicSession": "July 2026 – June 2027",
+            "program": "MBA",
+            "specialization": "Finance",
+            "semester": "Sem 2",
+            "department": "Exam Department",
+            "category": "Term-End Examinations",
+            "title": "2nd Semester End Online Exams & Sem 3 Progression",
+            "startDate": "2027-05-15",
+            "endDate": "2027-05-31",
+            "displayDate": "15th May 2027 – 31st May 2027 (Results: June 2027)",
+            "status": "Planned",
+            "owner": "Exam Manager",
+            "notes": "Sem 3 commences July 2027.",
+            "deptPlans": [],
+            "closureProof": None,
+        },
+        # Sri Venkateswara University (July 2026 Batch)
+        {
+            "id": "svu-s1-1",
+            "university": "Sri Venkateswara University (CDOE), Tirupati",
+            "admissionBatch": "July 2026",
+            "academicSession": "July 2026 – June 2027",
+            "program": "M.Com",
+            "specialization": "Accounting & Taxation",
+            "semester": "Sem 1",
+            "department": "LMS Operations",
+            "category": "Orientation & Onboarding",
+            "title": "Commencement of Semester-I & PG Orientation / Induction",
+            "startDate": "2026-10-17",
+            "endDate": "2026-10-17",
+            "displayDate": "17th October 2026",
+            "status": "Completed",
+            "owner": "LMS Manager",
+            "notes": "Mandatory orientation and induction for all PG programs.",
+            "deptPlans": [],
+            "closureProof": None,
+        },
+        {
+            "id": "svu-s1-2",
+            "university": "Sri Venkateswara University (CDOE), Tirupati",
+            "admissionBatch": "July 2026",
+            "academicSession": "July 2026 – June 2027",
+            "program": "M.Com",
+            "specialization": "Accounting & Taxation",
+            "semester": "Sem 1",
+            "department": "Online Session Dept",
+            "category": "Live Online Sessions / PCP",
+            "title": "Commencement to Completion of PCP Live Academic Classes",
+            "startDate": "2026-10-23",
+            "endDate": "2027-01-31",
+            "displayDate": "23rd Oct 2026 – 31st Jan 2027",
+            "status": "In Progress",
+            "owner": "Online Session Manager",
+            "notes": "Personal Contact Program (PCP) live online sessions + expert sessions on LMS.",
+            "deptPlans": [],
+            "closureProof": None,
+        },
+        {
+            "id": "svu-s1-3",
+            "university": "Sri Venkateswara University (CDOE), Tirupati",
+            "admissionBatch": "July 2026",
+            "academicSession": "July 2026 – June 2027",
+            "program": "M.Com",
+            "specialization": "Accounting & Taxation",
+            "semester": "Sem 1",
+            "department": "LMS Operations",
+            "category": "Internal Marks / CIA / Assignments",
+            "title": "Continuous Assessment Internal Assignments Window on LMS",
+            "startDate": "2026-12-15",
+            "endDate": "2027-02-14",
+            "displayDate": "15th Dec 2026 – 14th Feb 2027",
+            "status": "Planned",
+            "owner": "LMS Manager",
+            "notes": "Last date of Internal Assignment submission on LMS is 14th February 2027.",
+            "deptPlans": [],
+            "closureProof": None,
+        },
+        {
+            "id": "svu-s1-4",
+            "university": "Sri Venkateswara University (CDOE), Tirupati",
+            "admissionBatch": "July 2026",
+            "academicSession": "July 2026 – June 2027",
+            "program": "M.Com",
+            "specialization": "Accounting & Taxation",
+            "semester": "Sem 1",
+            "department": "Exam Department",
+            "category": "Term-End Examinations",
+            "title": "Sem-I Term End Online Examination & Result Declaration",
+            "startDate": "2027-03-03",
+            "endDate": "2027-04-20",
+            "displayDate": "Exams: 03 Mar 2027 | Results: 20 Apr 2027",
+            "status": "Planned",
+            "owner": "Exam Manager",
+            "notes": "Mock test: 27 Feb 2027; Sem 2 tentative start: 21st March 2027.",
+            "deptPlans": [],
+            "closureProof": None,
+        },
+    ]
+
+
+def get_initial_depository():
+    return [
+        {
+            "id": "dep-dypu-jan27",
+            "university": "D.Y. Patil Deemed to be University, Navi Mumbai",
+            "admissionBatch": "Jan 2027 & July 2026",
+            "academicSession": "Jan 2027 – June 2027",
+            "semester": "Sem 1 to Sem 6",
+            "fileName": "Academic Calendar (Jan 27).pdf",
+            "sourceType": "PDF Upload",
+            "sourceUrl": "local://Academic Calendar (Jan 27).pdf",
+            "uploadedBy": "Admin Portal Manager",
+            "uploadedAt": "2026-12-08 10:15 AM",
+            "extractedCount": 8,
+            "status": "Verified & Archived",
+            "linkedReports": [
+                {
+                    "reportName": "DYPU_Jan2027_Master_Activity_Schedule.csv",
+                    "reportType": "CSV Schedule",
+                    "generatedAt": "2026-12-08 10:18 AM",
+                    "generatedBy": "Admin Portal Manager",
+                    "departmentScope": "All Departments",
+                }
+            ],
+        },
+        {
+            "id": "dep-svu-jul26",
+            "university": "Sri Venkateswara University (CDOE), Tirupati",
+            "admissionBatch": "July 2026",
+            "academicSession": "July 2026 – June 2027",
+            "semester": "Sem 1 to Sem 4",
+            "fileName": "SVU Academic Callender (1).pdf",
+            "sourceType": "PDF Upload",
+            "sourceUrl": "local://SVU Academic Callender (1).pdf",
+            "uploadedBy": "Admin Portal Manager",
+            "uploadedAt": "2026-12-08 10:30 AM",
+            "extractedCount": 4,
+            "status": "Verified & Archived",
+            "linkedReports": [
+                {
+                    "reportName": "SVU_July2026_PG_PCP_and_Exam_Plan.csv",
+                    "reportType": "CSV Schedule",
+                    "generatedAt": "2026-12-08 10:35 AM",
+                    "generatedBy": "Online Session Manager",
+                    "departmentScope": "Online Session & Exam",
+                }
+            ],
+        },
+        {
+            "id": "dep-kuk-2026",
+            "university": "Kurukshetra University (CDOE)",
+            "admissionBatch": "July 2026 & Jan 2026",
+            "academicSession": "July 2026 – June 2027",
+            "semester": "Sem 1 & Sem 2",
+            "fileName": "KUK_Jan and July 26.pdf",
+            "sourceType": "Google Drive Sync",
+            "sourceUrl": "https://drive.google.com/drive/folders/kuk-cdoe-2026",
+            "uploadedBy": "Admin Portal Manager",
+            "uploadedAt": "2026-12-08 10:42 AM",
+            "extractedCount": 2,
+            "status": "Pending Full Extraction",
+            "linkedReports": [],
+        },
+    ]
 
 
 # ============================================================================
 # SESSION STATE INITIALIZATION
 # ============================================================================
-def load_authorized_users():
-    users = [dict(u) for u in DEFAULT_USERS]
-    try:
-        if "authorized_users" in st.secrets:
-            secret_users = [dict(u) for u in st.secrets["authorized_users"]]
-            if secret_users:
-                return secret_users
-    except Exception:
-        pass
-    return users
-
-
-def init_state():
-    if "authorized_users" not in st.session_state:
-        st.session_state.authorized_users = load_authorized_users()
-    if "current_user" not in st.session_state:
-        st.session_state.current_user = None
-    if "pending_otp" not in st.session_state:
-        st.session_state.pending_otp = None
-    if "active_stage" not in st.session_state:
-        st.session_state.active_stage = 0
-    if "universities" not in st.session_state:
-        st.session_state.universities = [dict(u) for u in INITIAL_UNIVERSITIES]
-    if "activities" not in st.session_state:
-        st.session_state.activities = [dict(a) for a in INITIAL_ACTIVITIES]
-    if "depository" not in st.session_state:
-        st.session_state.depository = [dict(d) for d in INITIAL_DEPOSITORY]
-    if "extracted_preview" not in st.session_state:
-        st.session_state.extracted_preview = []
-    if "email_dispatch_logs" not in st.session_state:
-        st.session_state.email_dispatch_logs = []
-    if "notification_rules" not in st.session_state:
-        st.session_state.notification_rules = {
-            "Content Creation Dept": "content.manager@university-ops.edu.in",
-            "LMS Operations": "lms.lead@university-ops.edu.in",
-            "Online Session Dept": "session.lead@university-ops.edu.in",
-            "Exam Department": "exam.lead@university-ops.edu.in",
-            "Academic Audit": "auditor@university-ops.edu.in",
-            "Alliance Partners": "alliance.coord@university-ops.edu.in",
-        }
-    if "notification_cc_rules" not in st.session_state:
-        st.session_state.notification_cc_rules = {
-            "Content Creation Dept": "sandeep.shrivastava@university-ops.edu.in",
-            "LMS Operations": "sandeep.shrivastava@university-ops.edu.in",
-            "Online Session Dept": "sandeep.shrivastava@university-ops.edu.in",
-            "Exam Department": "sandeep.shrivastava@university-ops.edu.in",
-            "Academic Audit": "sandeep.shrivastava@university-ops.edu.in",
-            "Alliance Partners": "sandeep.shrivastava@university-ops.edu.in",
-        }
-    if "alliance_partner_map" not in st.session_state:
-        st.session_state.alliance_partner_map = {
-            u["name"]: "alliance.coord@university-ops.edu.in" for u in INITIAL_UNIVERSITIES
-        }
-    if "alliance_reminder_tracker" not in st.session_state:
-        st.session_state.alliance_reminder_tracker = []
-
-
-init_state()
+if "authorized_users" not in st.session_state:
+    st.session_state.authorized_users = get_initial_users()
+if "current_user" not in st.session_state:
+    st.session_state.current_user = None
+if "otp_challenge" not in st.session_state:
+    st.session_state.otp_challenge = None
+if "universities" not in st.session_state:
+    st.session_state.universities = get_initial_universities()
+if "activities" not in st.session_state:
+    st.session_state.activities = get_initial_activities()
+if "depository" not in st.session_state:
+    st.session_state.depository = get_initial_depository()
+if "extracted_preview" not in st.session_state:
+    st.session_state.extracted_preview = []
+if "closed_sessions" not in st.session_state:
+    st.session_state.closed_sessions = {}
 
 
 # ============================================================================
-# HELPER FUNCTIONS: WORKING DAYS, SMTP EMAIL, MULTI-FORMAT PARSER & OUTCOME SLA
+# VIEW 1: CREDENTIAL-BASED OTP & INSTITUTIONAL SSO LOGIN GATEWAY
 # ============================================================================
-def add_working_days(start_dt: date, working_days: int = 5) -> date:
-    curr = start_dt
-    added = 0
-    while added < working_days:
-        curr += timedelta(days=1)
-        if curr.weekday() < 5:
-            added += 1
-    return curr
+# Check if native Streamlit OIDC st.user is already authenticated via Streamlit Secrets [auth]
+try:
+    if hasattr(st, "user") and getattr(st.user, "is_logged_in", False) and st.session_state.current_user is None:
+        oidc_email = getattr(st.user, "email", "")
+        matched_oidc = find_authorized_user(oidc_email)
+        if matched_oidc:
+            st.session_state.current_user = {
+                **matched_oidc,
+                "roleLabel": ROLE_PERMISSIONS[matched_oidc["role"]]["label"],
+                "authMethod": "Institutional OIDC SSO",
+            }
+except Exception:
+    pass
 
-
-def _split_emails(raw_str: str) -> list:
-    if not raw_str:
-        return []
-    seen = set()
-    out = []
-    for part in re.split(r"[,;\n]+", str(raw_str)):
-        e = part.strip()
-        if e and "@" in e and e.lower() not in seen:
-            seen.add(e.lower())
-            out.append(e)
-    return out
-
-
-def send_portal_email(to_emails: str, subject: str, headline: str, body_html: str, cc_emails: str = "", task_count: int = 0) -> tuple:
-    clean_to = _split_emails(to_emails)
-    clean_cc = _split_emails(cc_emails)
-    all_recipients = clean_to + [c for c in clean_cc if c.lower() not in {t.lower() for t in clean_to}]
-
-    status_msg = "Logged (Configure [smtp] in Streamlit Secrets for live SMTP delivery)"
-    ok = True
-
-    try:
-        if "smtp" in st.secrets and all_recipients:
-            cfg = st.secrets["smtp"]
-            host = cfg.get("host", "smtp.gmail.com")
-            port = int(cfg.get("port", 587))
-            username = cfg.get("username", "")
-            password = cfg.get("password", "")
-            from_email = cfg.get("from_email", username)
-
-            msg = MIMEMultipart("alternative")
-            msg["Subject"] = subject
-            msg["From"] = f"Academic Operations Portal <{from_email}>"
-            msg["To"] = ", ".join(clean_to)
-            if clean_cc:
-                msg["Cc"] = ", ".join(clean_cc)
-
-            full_html = f"""
-            <div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
-              <div style="background:#111827;color:#ffffff;padding:18px 22px;border-bottom:4px solid #E51937;">
-                <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#FCA5A5;">Academic Operations Governance</div>
-                <h2 style="margin:6px 0 0 0;font-size:18px;">{headline}</h2>
-              </div>
-              <div style="padding:20px 22px;color:#111827;font-size:14px;line-height:1.6;">
-                {body_html}
-              </div>
-              <div style="background:#f8fafc;padding:12px 22px;font-size:11px;color:#64748b;border-top:1px solid #e2e8f0;">
-                Multi-University Academic Operations &amp; Depository • Dr. Sandeep Shrivastava (Associate Director)
-              </div>
-            </div>
-            """
-            msg.attach(MIMEText(full_html, "html"))
-
-            if port == 465:
-                ctx = ssl.create_default_context()
-                with smtplib.SMTP_SSL(host, port, context=ctx, timeout=12) as server:
-                    server.login(username, password)
-                    server.sendmail(from_email, all_recipients, msg.as_string())
-            else:
-                with smtplib.SMTP(host, port, timeout=12) as server:
-                    server.starttls()
-                    server.login(username, password)
-                    server.sendmail(from_email, all_recipients, msg.as_string())
-            status_msg = f"Sent via SMTP ({host})"
-    except Exception as ex:
-        ok = False
-        status_msg = f"SMTP Error: {ex}"
-
-    st.session_state.email_dispatch_logs.insert(
-        0,
-        {
-            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "to": ", ".join(clean_to) or "N/A",
-            "cc": ", ".join(clean_cc) or "-",
-            "subject": subject,
-            "headline": headline,
-            "tasks": task_count,
-            "status": status_msg,
-        },
-    )
-    return ok, status_msg
-
-
-def send_sla_commitment_email_to_members(university: str, batch: str, dept: str, tasks: list) -> tuple:
-    to_str = st.session_state.notification_rules.get(dept, "")
-    cc_str = st.session_state.notification_cc_rules.get(dept, "")
-    if not to_str:
-        return False, f"No primary recipient configured for {dept}"
-
-    rows_html = "".join(
-        f"<tr><td style='padding:8px;border:1px solid #e2e8f0;'>{t['semester']}</td>"
-        f"<td style='padding:8px;border:1px solid #e2e8f0;'><strong>{t['title']}</strong></td>"
-        f"<td style='padding:8px;border:1px solid #e2e8f0;'>{t['displayDate']}</td>"
-        f"<td style='padding:8px;border:1px solid #e2e8f0;color:#E51937;font-weight:bold;'>{t['endDate']}</td></tr>"
-        for t in tasks
-    )
-    slm_note = (
-        "<p style='background:#FFF1F2;border-left:4px solid #E51937;padding:10px;'>"
-        "<strong>Content Creation &amp; SLM Action:</strong> Please review the academic calendar milestones below and ensure verified Self-Learning Material (SLM) and learner study packages are handed over to the <strong>LMS Operations</strong> team at least 5 days prior to student onboarding.</p>"
-        if dept == "Content Creation Dept"
-        else ""
-    )
-    body = f"""
-    <p>Dear <strong>{dept}</strong> Team,</p>
-    <p>New academic calendar milestones have been published for <strong>{university}</strong> (Intake Batch: <strong>{batch}</strong>).</p>
-    {slm_note}
-    <table style="width:100%;border-collapse:collapse;font-size:13px;margin:12px 0;">
-      <thead><tr style="background:#f1f5f9;">
-        <th style="padding:8px;border:1px solid #e2e8f0;text-align:left;">Sem</th>
-        <th style="padding:8px;border:1px solid #e2e8f0;text-align:left;">Deliverable</th>
-        <th style="padding:8px;border:1px solid #e2e8f0;text-align:left;">Calendar Window</th>
-        <th style="padding:8px;border:1px solid #e2e8f0;text-align:left;">Target Deadline</th>
-      </tr></thead>
-      <tbody>{rows_html}</tbody>
-    </table>
-    <p><strong>Action Required (Within 24 Hours):</strong> Please log in to <strong>Step 4</strong> of the Academic Operations Portal and commit your target completion date.</p>
-    """
-    return send_portal_email(
-        to_emails=to_str,
-        cc_emails=cc_str,
-        subject=f"[Academic Operations] Action Required: {dept} Deliverables — {university} ({batch})",
-        headline=f"SLA Commitment Required: {dept}",
-        body_html=body,
-        task_count=len(tasks),
-    )
-
-
-def extract_text_from_uploaded_file(uploaded_file) -> str:
-    name = uploaded_file.name.lower()
-    raw_bytes = uploaded_file.getvalue()
-
-    if name.endswith(".pdf") and PdfReader is not None:
-        reader = PdfReader(io.BytesIO(raw_bytes))
-        pages = []
-        for idx, page in enumerate(reader.pages, start=1):
-            pages.append(f"=== PAGE {idx} ===\n{page.extract_text() or ''}")
-        return "\n".join(pages)
-
-    if name.endswith(".docx") and docx is not None:
-        document = docx.Document(io.BytesIO(raw_bytes))
-        chunks = [p.text for p in document.paragraphs if p.text.strip()]
-        for tbl in document.tables:
-            for row in tbl.rows:
-                chunks.append(" | ".join(c.text.strip() for c in row.cells if c.text.strip()))
-        return "\n".join(chunks)
-
-    if name.endswith((".xlsx", ".xls")):
-        sheets = pd.read_excel(io.BytesIO(raw_bytes), sheet_name=None)
-        chunks = []
-        for sname, sdf in sheets.items():
-            chunks.append(f"=== SHEET: {sname} ===")
-            chunks.append(sdf.fillna("").astype(str).to_csv(index=False))
-        return "\n".join(chunks)
-
-    if name.endswith((".png", ".jpg", ".jpeg", ".tiff", ".bmp")) and Image is not None and pytesseract is not None:
-        img = Image.open(io.BytesIO(raw_bytes))
-        return pytesseract.image_to_string(img)
-
-    if name.endswith(".zip"):
-        chunks = []
-        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
-            for zname in zf.namelist():
-                if zname.lower().endswith((".txt", ".csv")):
-                    chunks.append(zf.read(zname).decode("utf-8", errors="ignore"))
-        return "\n".join(chunks)
-
-    return raw_bytes.decode("utf-8", errors="ignore")
-
-
-def resolve_fuzzy_circular_date(text_line: str, intake_year: int = 2026) -> str:
-    months = {
-        "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
-        "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6,
-        "jul": 7, "july": 7, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
-        "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
-    }
-    m_full = re.search(
-        r"(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{4})",
-        text_line,
-        re.IGNORECASE,
-    )
-    if m_full:
-        d = int(m_full.group(1))
-        mo = months[m_full.group(2).lower()]
-        yr = int(m_full.group(3))
-        return f"{yr:04d}-{mo:02d}-{min(d, 28):02d}"
-
-    m_range = re.search(
-        r"(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s*(?:to|-|–)\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*",
-        text_line,
-        re.IGNORECASE,
-    )
-    if m_range:
-        mo = months[m_range.group(2).lower()[:3]]
-        yr = intake_year if mo >= 7 else intake_year + 1
-        return f"{yr:04d}-{mo:02d}-28"
-
-    m_ord = re.search(
-        r"(\d{1,2})(?:st|nd|rd|th)?\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*",
-        text_line,
-        re.IGNORECASE,
-    )
-    if m_ord:
-        d = int(m_ord.group(1))
-        mo = months[m_ord.group(2).lower()[:3]]
-        yr = intake_year if mo >= 7 else intake_year + 1
-        return f"{yr:04d}-{mo:02d}-{min(d, 28):02d}"
-
-    return f"{intake_year + 1:04d}-05-30"
-
-
-def parse_calendar_milestones(raw_text: str, university: str, batch: str, session: str, program: str, spec: str, semester: str) -> list:
-    detected_uni = university
-    if not detected_uni:
-        low = raw_text.lower()
-        for u in st.session_state.universities:
-            if u["id"] in low or u["name"].split()[0].lower() in low:
-                detected_uni = u["name"]
-                break
-        if not detected_uni:
-            detected_uni = st.session_state.universities[0]["name"]
-
-    det_batch = "July 2026" if batch == "Auto-Detect from Calendar" else batch
-    if batch == "Auto-Detect from Calendar":
-        bm = re.search(r"(Jan(?:uary)?|Jul(?:y)?)\s*(202\d)", raw_text, re.IGNORECASE)
-        if bm:
-            det_batch = f"{'July' if bm.group(1).lower().startswith('jul') else 'Jan'} {bm.group(2)}"
-
-    intake_yr_match = re.search(r"202\d", det_batch)
-    intake_yr = int(intake_yr_match.group(0)) if intake_yr_match else 2026
-    det_session = f"{det_batch} – June {intake_yr + 1}" if "Auto" in session else session
-    det_prog = "MBA" if program == "Auto-Detect from Calendar" else program
-    det_sem = "Sem 1" if semester == "Auto-Detect All Semesters" else semester
-
-    rules = [
-        (["slm", "study material", "e-book", "syllabus", "content"], "Content Creation Dept", "SLM & Study Material Delivery"),
-        (["orientation", "induction", "lms", "commencement", "onboarding"], "LMS Operations", "Orientation & Onboarding"),
-        (["live", "pcp", "session", "webinar", "discussion"], "Online Session Dept", "Live Online Sessions / PCP"),
-        (["assignment", "cia", "internal", "exam", "mock", "result"], "Exam Department", "Term-End Examinations"),
-    ]
-
-    extracted = []
-    for idx, line in enumerate(raw_text.splitlines()):
-        clean = line.strip()
-        if len(clean) < 5 or clean.startswith("==="):
-            continue
-        low = clean.lower()
-        for kws, dept, cat in rules:
-            if any(k in low for k in kws):
-                iso_end = resolve_fuzzy_circular_date(clean, intake_yr)
-                extracted.append(
-                    {
-                        "id": f"ext-{int(time.time())}-{idx}-{random.randint(10,99)}",
-                        "university": detected_uni,
-                        "admissionBatch": det_batch,
-                        "academicSession": det_session,
-                        "program": det_prog,
-                        "specialization": spec or "General",
-                        "semester": det_sem,
-                        "department": dept,
-                        "category": cat,
-                        "title": clean[:110],
-                        "startDate": iso_end,
-                        "endDate": iso_end,
-                        "displayDate": clean[:75],
-                        "status": "Planned",
-                        "managerDeadline": "",
-                        "owner": f"{dept} Lead",
-                        "notes": "Auto-extracted from academic calendar.",
-                    }
-                )
-                break
-
-    if not extracted:
-        for idx, (dept, cat, title, d_str, iso) in enumerate(
-            [
-                ("Content Creation Dept", "SLM & Study Material Delivery", "Deliver Verified SLM & Learner Study Material to LMS Team", "Before LMS Onboarding", f"{intake_yr}-07-25"),
-                ("LMS Operations", "Orientation & Onboarding", "LMS Portal Activation & SLM Upload (Within 48 Hrs)", "Intake Commencement", f"{intake_yr}-08-01"),
-                ("Online Session Dept", "Live Online Sessions / PCP", "Live Online PCP Classes & Orientation Webinar", "Semester Teaching Window", f"{intake_yr}-11-15"),
-                ("Exam Department", "Term-End Examinations", "CIA Internal Marks Cutoff & Term-End Examinations", "Semester End Window", f"{intake_yr}-12-20"),
-            ]
-        ):
-            extracted.append(
-                {
-                    "id": f"ext-{int(time.time())}-def-{idx}",
-                    "university": detected_uni,
-                    "admissionBatch": det_batch,
-                    "academicSession": det_session,
-                    "program": det_prog,
-                    "specialization": spec or "General",
-                    "semester": det_sem,
-                    "department": dept,
-                    "category": cat,
-                    "title": title,
-                    "startDate": iso,
-                    "endDate": iso,
-                    "displayDate": d_str,
-                    "status": "Planned",
-                    "managerDeadline": "",
-                    "owner": f"{dept} Lead",
-                    "notes": "Baseline milestone generated from uploaded calendar.",
-                }
-            )
-    return extracted
-
-
-def parse_outcome_date_and_variance(raw_text: str, planned_end_iso: str) -> dict:
-    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", raw_text)
-    actual_dt = None
-    if m:
-        actual_dt = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
-    else:
-        m2 = re.search(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})", raw_text)
-        if m2:
-            actual_dt = date(int(m2.group(3)), int(m2.group(2)), int(m2.group(1)))
-    if not actual_dt:
-        actual_dt = date.today()
-
-    try:
-        py, pm, pd_day = [int(x) for x in planned_end_iso.split("-")]
-        target_dt = date(py, pm, pd_day)
-    except Exception:
-        target_dt = actual_dt
-
-    diff = (actual_dt - target_dt).days
-    if diff < 0:
-        timeliness = "In Advance"
-        var_lbl = f"{abs(diff)} day(s) early"
-    elif diff == 0:
-        timeliness = "On Time"
-        var_lbl = "Exact target date (0d variance)"
-    else:
-        timeliness = "Delayed"
-        var_lbl = f"+{diff} day(s) late"
-
-    return {
-        "actual_date": actual_dt.isoformat(),
-        "timeliness": timeliness,
-        "variance": var_lbl,
-    }
-
-
-# ============================================================================
-# STAGE 0: CREDENTIAL-VERIFIED 6-DIGIT OTP LOGIN GATEWAY
-# ============================================================================
 if st.session_state.current_user is None:
     st.markdown(
         """
-        <div class="hero-banner">
-          <span style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#FCA5A5 !important;">
-            Institutional Governance &amp; SLA Delivery Suite
-          </span>
-          <h2 style="margin:4px 0 0 0;font-size:26px;font-weight:800;">🎓 Multi-University Academic Operations &amp; Depository</h2>
-          <p style="margin:6px 0 0 0;font-size:13px;">Secure 6-Digit SMTP OTP Authentication • Content Creation → LMS → Online Session → Exam</p>
+        <div class="main-header">
+            <h2>🎓 Multi-University Academic Command &amp; Depository Portal</h2>
+            <p>Credential-Verified Access Gateway • OTP &amp; Institutional SSO with Role &amp; University Rights Control</p>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    col_info, col_login = st.columns([1.15, 1])
+    col_info, col_auth = st.columns([1.05, 1.25], gap="large")
     with col_info:
-        with st.container(border=True):
-            st.subheader("🛡️ Login & Access Guidelines")
-            st.markdown(
-                """
-                - **Authorized Institutional Access Only:** Sign in using your pre-registered institutional email ID or mobile number.
-                - **6-Digit One-Time Password (OTP):** Every login dispatches a time-bound 6-digit verification code (valid for **5 minutes**) to your registered email inbox.
-                - **Role-Based Operational Routing:**
-                  - **Associate Director / Admin:** Full ingestion, university management, selective notifications & depository governance.
-                  - **Content Creation Dept:** SLM & study material delivery milestones to LMS Operations.
-                  - **LMS / Online Session / Exam Leads:** Role-locked execution & 24-hour SLA deadline commitment.
-                """
-            )
-
-    with col_login:
-        with st.container(border=True):
-            st.subheader("🔐 Verify Credentials")
-            login_id = st.text_input(
-                "Registered Institutional Email ID or Mobile Number",
-                placeholder="e.g., sandeep.shrivastava@university-ops.edu.in",
-            )
-
-            if st.button("📨 Send 6-Digit Verification OTP", type="primary", use_container_width=True):
-                q = login_id.strip().lower()
-                matched = next(
-                    (
-                        u
-                        for u in st.session_state.authorized_users
-                        if u["email"].lower() == q or u.get("mobile", "").lower() == q
-                    ),
-                    None,
-                )
-                if not matched:
-                    st.error("Access Denied: Email ID or mobile number is not registered in the authorized directory.")
-                else:
-                    otp_val = f"{random.randint(100000, 999999)}"
-                    st.session_state.pending_otp = {
-                        "user": matched,
-                        "otp": otp_val,
-                        "expires": time.time() + 300,
+        st.subheader("Authorized Access & Rights Matrix")
+        st.info(
+            "Access rights are automatically bound to your **registered email / mobile credentials**:\n\n"
+            "- **Admin Portal Manager (`admin@university-ops.edu.in`):** Onboard universities, upload calendars, manage user rights & oversee all departments.\n"
+            "- **LMS Manager (`lms.manager@university-ops.edu.in`):** Provision LMS access, manage CIA assignment portals & submit LMS HOD outcomes.\n"
+            "- **Online Session Manager (`session.manager@university-ops.edu.in`):** Plan PCP live classes, webinars & submit session conduction proofs.\n"
+            "- **Exam Manager (`exam.manager@university-ops.edu.in`):** Manage CIA cutoffs, mock tests, term-end exams & close semester results.\n"
+            "- **Academic Auditor (`auditor@university-ops.edu.in`):** Read-only governance audit & report exports."
+        )
+        with st.expander("📋 View Registered Test Credentials (Click to Copy)"):
+            cred_df = pd.DataFrame(
+                [
+                    {
+                        "Name": u["name"],
+                        "Email": u["email"],
+                        "Mobile": u["mobile"],
+                        "Assigned Role": ROLE_PERMISSIONS[u["role"]]["label"],
                     }
-                    ok, smtp_msg = send_portal_email(
-                        to_emails=matched["email"],
-                        subject=f"[Academic Operations] Your 6-Digit Login OTP: {otp_val}",
-                        headline="One-Time Login Verification Code",
-                        body_html=f"<p>Hello <strong>{matched['name']}</strong>,</p><p>Your 6-digit verification code is:</p><div style='font-size:28px;font-weight:800;letter-spacing:6px;color:#E51937;padding:12px 0;'>{otp_val}</div><p>This code expires in 5 minutes.</p>",
-                    )
-                    st.success(f"6-Digit OTP dispatched to {matched['email']} ({smtp_msg}).")
-                    if "Logged" in smtp_msg:
-                        st.info(f"Demo / Offline SMTP Preview OTP: **{otp_val}**")
+                    for u in st.session_state.authorized_users
+                    if u.get("active", True)
+                ]
+            )
+            st.dataframe(cred_df, use_container_width=True, hide_index=True)
 
-            if st.session_state.pending_otp:
-                entered_otp = st.text_input("Enter 6-Digit OTP", max_chars=6)
-                if st.button("✅ Verify OTP & Enter Portal", type="primary", use_container_width=True):
-                    pend = st.session_state.pending_otp
-                    if time.time() > pend["expires"]:
-                        st.error("OTP expired. Please request a new 6-digit code.")
-                    elif entered_otp.strip() == pend["otp"]:
-                        u = pend["user"]
-                        st.session_state.current_user = u
-                        st.session_state.pending_otp = None
-                        st.session_state.active_stage = ROLE_PERMISSIONS[u["role"]]["default_stage"]
+    with col_auth:
+        st.subheader("Sign In with Your Institutional Credentials")
+        auth_method = st.radio(
+            "Select Authentication Method",
+            ["Email / Mobile 6-Digit OTP", "Institutional SSO (Google / Microsoft Entra)"],
+            horizontal=True,
+        )
+
+        if auth_method == "Email / Mobile 6-Digit OTP":
+            identifier = st.text_input(
+                "Registered Email ID or Mobile Number",
+                value="admin@university-ops.edu.in",
+                placeholder="Enter your authorized email or +91 mobile number",
+            )
+
+            if st.button("Send 6-Digit Verification OTP", type="primary", use_container_width=True):
+                matched_user = find_authorized_user(identifier)
+                if not matched_user:
+                    st.error(
+                        "Access Denied: This email/mobile is not registered or is inactive. Contact your Admin Portal Manager."
+                    )
+                else:
+                    code = f"{random.randint(100000, 999999)}"
+                    sent_live, status_msg = dispatch_otp_code(matched_user, code)
+                    st.session_state.otp_challenge = {
+                        "user": matched_user,
+                        "code": code,
+                        "expires_at": datetime.now() + timedelta(minutes=5),
+                        "sent_live": sent_live,
+                        "status_msg": status_msg,
+                    }
+                    st.rerun()
+
+            challenge = st.session_state.otp_challenge
+            if challenge:
+                u_rec = challenge["user"]
+                role_lbl = ROLE_PERMISSIONS[u_rec["role"]]["label"]
+                if challenge["sent_live"]:
+                    st.success(f"✅ {challenge['status_msg']} (Role: **{role_lbl}**)")
+                else:
+                    st.info(
+                        f"🔐 **Verified Credential:** {u_rec['name']} (**{role_lbl}**)  \n"
+                        f"Your 6-Digit Verification OTP is: **`{challenge['code']}`**  \n"
+                        f"*{challenge['status_msg']}*"
+                    )
+
+                entered_otp = st.text_input("Enter 6-Digit OTP", max_chars=6, placeholder="6-digit code")
+                c_v1, c_v2 = st.columns([1.4, 0.6])
+                if c_v1.button("Verify OTP & Enter Portal", type="primary", use_container_width=True):
+                    if datetime.now() > challenge["expires_at"]:
+                        st.error("OTP expired. Please request a new OTP.")
+                        st.session_state.otp_challenge = None
+                    elif entered_otp.strip() == challenge["code"]:
+                        st.session_state.current_user = {
+                            **u_rec,
+                            "roleLabel": role_lbl,
+                            "authMethod": "6-Digit OTP Verified",
+                        }
+                        st.session_state.otp_challenge = None
                         st.rerun()
                     else:
-                        st.error("Invalid 6-digit OTP. Please try again.")
+                        st.error("Invalid OTP code. Please check the 6-digit code and try again.")
+                if c_v2.button("Reset", use_container_width=True):
+                    st.session_state.otp_challenge = None
+                    st.rerun()
+
+        else:
+            sso_provider = st.selectbox(
+                "Identity Provider",
+                ["Google Workspace Institutional SSO (with Drive & Sheets Access)", "Microsoft Entra ID (Azure AD) SSO"],
+            )
+            has_native_oidc = False
+            try:
+                if hasattr(st, "secrets") and "auth" in st.secrets and hasattr(st, "login"):
+                    has_native_oidc = True
+            except Exception:
+                has_native_oidc = False
+
+            if has_native_oidc:
+                st.success("✅ Live Google OIDC SSO & Drive/Sheets Scope Configured in Streamlit Secrets.")
+                if st.button("Sign In with Google SSO", type="primary", use_container_width=True):
+                    st.login()
+            else:
+                st.info(
+                    "💡 **Google SSO & Drive/Sheets Ready:** Add your Google OAuth `[auth]` block in Streamlit Cloud **Settings → Secrets** (template available in Tab 7) to enable 1-click Google redirect login, or sign in below using your whitelisted Google email."
+                )
+                sso_email = st.text_input(
+                    "Institutional Google SSO Email Address",
+                    value=st.session_state.authorized_users[0]["email"] if st.session_state.authorized_users else "",
+                    placeholder="name@yourdomain.com",
+                )
+                if st.button(f"Authenticate via {sso_provider}", type="primary", use_container_width=True):
+                    matched_user = find_authorized_user(sso_email)
+                    if not matched_user:
+                        st.error(
+                            "SSO Authorization Failed: This email ID is not in your whitelisted Secrets / Authorized Directory."
+                        )
+                    elif not matched_user.get("sso_enabled", True):
+                        st.error("SSO login is disabled for this account. Use 6-Digit OTP or contact Admin.")
+                    else:
+                        st.session_state.current_user = {
+                            **matched_user,
+                            "roleLabel": ROLE_PERMISSIONS[matched_user["role"]]["label"],
+                            "authMethod": sso_provider,
+                        }
+                        st.rerun()
     st.stop()
 
 
 # ============================================================================
-# AUTHENTICATED WORKSPACE
+# VIEW 2: AUTHENTICATED PORTAL WORKSPACE (STRICT CREDENTIAL RIGHTS ENFORCED)
 # ============================================================================
 user = st.session_state.current_user
 perms = ROLE_PERMISSIONS[user["role"]]
+allowed_unis = user.get("allowed_universities", ["ALL"])
 
-display_user_name = user["name"]
-if "sandeep" in display_user_name.lower() and not display_user_name.lower().startswith("dr."):
-    display_user_name = f"Dr. {display_user_name}"
+def can_user_edit_activity(activity_item: dict) -> bool:
+    """Enforces credential-bound department & university rights on every mutation."""
+    if user["role"] == "AUDITOR":
+        return False
+    if "ALL" not in allowed_unis and activity_item["university"] not in allowed_unis:
+        return False
+    if perms["can_edit_all_depts"]:
+        return True
+    return activity_item["department"] in perms["allowed_departments"]
 
-NAV_ITEMS = [
-    "1️⃣ Upload & Extract",
-    "2️⃣ Calendar Index",
-    "3️⃣ Schedule & Bridge",
-    "4️⃣ Content → LMS → Session → Exam",
-    "5️⃣ HOD Closure & SLA",
-    "6️⃣ Central Depository",
-    "🔐 Users & SSO Rights",
-]
-
+# --- SIDEBAR: CREDENTIAL BADGE & GLOBAL COHORT FILTERS ---
 with st.sidebar:
-    st.markdown(
-        f"""
-        <div class="sidebar-profile-card">
-          <div style="font-size:15px;font-weight:800;color:#FFFFFF;">👤 {display_user_name}</div>
-          <div class="sidebar-role-pill">🛡️ {perms['label']}</div>
-          <div class="sidebar-email-pill">{user['email']}</div>
-          <div style="font-size:11px;color:#9CA3AF;margin-top:8px;line-height:1.4;">
-            <strong>Scope:</strong> {', '.join(perms['allowed_departments']) or 'Read-Only Governance'}
-          </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.markdown(f"### 👤 {user['name']}")
+    st.success(f"**Role:** {user['roleLabel']}")
+    st.caption(f"Email: `{user['email']}`  \nAuth: {user['authMethod']}")
+    st.caption(
+        f"**Dept Rights:** {', '.join(perms['allowed_departments']) if perms['allowed_departments'] else 'Read-Only Audit'}"
     )
-    st.divider()
-    st.markdown("### 🧭 Workspace Navigation")
-    selected_nav = st.radio(
-        "Navigate Modules",
-        NAV_ITEMS,
-        index=st.session_state.active_stage,
-        label_visibility="collapsed",
+    st.caption(
+        f"**University Scope:** {'All Universities' if 'ALL' in allowed_unis else ', '.join(allowed_unis)}"
     )
-    st.session_state.active_stage = NAV_ITEMS.index(selected_nav)
 
-    st.divider()
     if st.button("🚪 Sign Out", use_container_width=True):
         st.session_state.current_user = None
-        st.session_state.pending_otp = None
+        st.session_state.otp_challenge = None
+        try:
+            if hasattr(st, "user") and getattr(st.user, "is_logged_in", False) and hasattr(st, "logout"):
+                st.logout()
+        except Exception:
+            pass
         st.rerun()
 
-# Top Executive Banner
+    st.divider()
+    st.markdown("### 🔍 Multi-University Filters")
+
+    permitted_uni_names = [
+        u["name"]
+        for u in st.session_state.universities
+        if "ALL" in allowed_unis or u["name"] in allowed_unis
+    ]
+    uni_options = (["All"] + permitted_uni_names) if len(permitted_uni_names) > 1 else permitted_uni_names
+    sel_uni = st.selectbox("University Scope", uni_options)
+
+    batches = ["All"] + sorted(list({a["admissionBatch"] for a in st.session_state.activities}))
+    sel_batch = st.selectbox("Admission Batch", batches)
+
+    sessions = ["All"] + sorted(list({a["academicSession"] for a in st.session_state.activities}))
+    sel_session = st.selectbox("Academic Session", sessions)
+
+    depts = ["All", "Admin Portal", "LMS Operations", "Online Session Dept", "Exam Department"]
+    sel_dept = st.selectbox("Department", depts)
+
+    programs = ["All"] + sorted(list({a["program"] for a in st.session_state.activities}))
+    sel_program = st.selectbox("Program", programs)
+
+    specs = ["All"] + sorted(list({a["specialization"] for a in st.session_state.activities}))
+    sel_spec = st.selectbox("Specialization", specs)
+
+    sems = ["All", "Sem 1", "Sem 2", "Sem 3", "Sem 4", "Sem 5", "Sem 6"]
+    sel_sem = st.selectbox("Semester", sems)
+
+    sel_status = st.selectbox("Schedule Status", ["All"] + ALL_STATUS_OPTIONS)
+# Filter activities (enforcing user's university scope)
+filtered_activities = []
+for a in st.session_state.activities:
+    if "ALL" not in allowed_unis and a["university"] not in allowed_unis:
+        continue
+    if sel_uni != "All" and a["university"] != sel_uni:
+        continue
+    if sel_batch != "All" and a["admissionBatch"] != sel_batch:
+        continue
+    if sel_session != "All" and a["academicSession"] != sel_session:
+        continue
+    if sel_dept != "All" and a["department"] != sel_dept:
+        continue
+    if sel_program != "All" and a["program"] != sel_program:
+        continue
+    if sel_spec != "All" and a["specialization"] != sel_spec:
+        continue
+    if sel_sem != "All" and a["semester"] != sel_sem:
+        continue
+    if sel_status != "All" and a["status"] != sel_status:
+        continue
+    if search_q.strip():
+        q = search_q.lower()
+        if q not in a["title"].lower() and q not in a["university"].lower() and q not in (a.get("notes") or "").lower():
+            continue
+    filtered_activities.append(a)
+
+filtered_activities.sort(key=lambda x: x["startDate"])
+
+# Top Header Banner
 st.markdown(
     f"""
-    <div class="hero-banner">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <div>
-          <span style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#FCA5A5 !important;">
-            Executive Governance &amp; SLA Delivery Suite
-          </span>
-          <h2 style="margin:4px 0 0 0;font-size:22px;font-weight:800;">🎓 Multi-University Academic Operations &amp; Depository ({len(st.session_state.universities)} Universities Active)</h2>
-        </div>
-        <span style="background:rgba(229,25,55,0.25);border:1px solid #E51937;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;">
-          {perms['label']}
-        </span>
-      </div>
-      <p style="margin:6px 0 0 0;font-size:13px;opacity:0.92;">
-        Pipeline: <strong>1. Upload</strong> → <strong>2. Index</strong> → <strong>3. Schedule</strong> → <strong>4. Content Creation → LMS → Session → Exam</strong> → <strong>5. HOD Closure</strong> → <strong>6. Depository</strong>
-      </p>
+    <div class="main-header">
+        <h2>🎓 Multi-University Academic Command &amp; Depository ({len(st.session_state.universities)} Universities Active)</h2>
+        <p>Active Role: <strong>{user['roleLabel']}</strong> &nbsp;|&nbsp; Pipeline: 1. Calendar Upload → 2. Multi-Uni Command → 3. Schedule &amp; Bridge → 4. LMS → Online Session → Exam → 5. HOD Closure → 6. Depository</p>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-# Global Top Filter Bar
-df_all = pd.DataFrame(st.session_state.activities)
-with st.container(border=True):
-    f1, f2, f3, f4, f5, f6 = st.columns([1.4, 1, 0.9, 1.1, 0.9, 1.1])
-    uni_opts = ["All"] + [u["name"] for u in st.session_state.universities]
-    sel_uni = f1.selectbox("🏛️ University", uni_opts)
-    batch_opts = ["All"] + (sorted(df_all["admissionBatch"].unique().tolist()) if not df_all.empty else [])
-    sel_batch = f2.selectbox("📅 Batch", batch_opts)
-    prog_opts = ["All"] + (sorted(df_all["program"].unique().tolist()) if not df_all.empty else [])
-    sel_prog = f3.selectbox("🎓 Program", prog_opts)
-    dept_opts = ["All", "Content Creation Dept", "LMS Operations", "Online Session Dept", "Exam Department"]
-    sel_dept = f4.selectbox("🏢 Department", dept_opts)
-    stat_opts = ["All", "YTBP", "Planned", "In Progress", "Action Required", "Completed", "Closed / Verified", "Delayed"]
-    sel_stat = f5.selectbox("📌 Status", stat_opts)
-    sel_search = f6.text_input("🔍 Search", placeholder="SLM, CIA, PCP...")
-
-filtered_df = df_all.copy()
-if not filtered_df.empty:
-    if sel_uni != "All":
-        filtered_df = filtered_df[filtered_df["university"] == sel_uni]
-    if sel_batch != "All":
-        filtered_df = filtered_df[filtered_df["admissionBatch"] == sel_batch]
-    if sel_prog != "All":
-        filtered_df = filtered_df[filtered_df["program"] == sel_prog]
-    if sel_dept != "All":
-        filtered_df = filtered_df[filtered_df["department"] == sel_dept]
-    if sel_stat != "All":
-        filtered_df = filtered_df[filtered_df["status"] == sel_stat]
-    if sel_search.strip():
-        q = sel_search.strip().lower()
-        filtered_df = filtered_df[
-            filtered_df["title"].str.lower().str.contains(q, na=False)
-            | filtered_df["university"].str.lower().str.contains(q, na=False)
-            | filtered_df["notes"].str.lower().str.contains(q, na=False)
-        ]
-
-# KPI Row
+# KPI Metrics Row
 k1, k2, k3, k4, k5 = st.columns(5)
-k1.metric("Planned Milestones", len(filtered_df))
-k2.metric("SLM / Content Tasks", int((filtered_df["department"] == "Content Creation Dept").sum()) if not filtered_df.empty else 0)
-k3.metric("Live / PCP Blocks", int((filtered_df["department"] == "Online Session Dept").sum()) if not filtered_df.empty else 0)
-closed_cnt = int(filtered_df["status"].isin(["Completed", "Closed / Verified"]).sum()) if not filtered_df.empty else 0
-k4.metric("Closed / Verified", f"{closed_cnt}/{len(filtered_df)}")
+k1.metric("Planned Milestones", len(filtered_activities))
+k2.metric(
+    "Live / PCP Blocks",
+    sum(1 for a in filtered_activities if a["category"] in ["Live Online Sessions / PCP", "Orientation & Onboarding"]),
+)
+k3.metric(
+    "CIA / Internal Marks",
+    sum(1 for a in filtered_activities if a["category"] == "Internal Marks / CIA / Assignments"),
+)
+k4.metric(
+    "Closed / Verified",
+    f"{sum(1 for a in filtered_activities if a['status'] in ['Closed / Verified', 'Completed'])}/{len(filtered_activities)}",
+)
 k5.metric("Depository Vault Docs", len(st.session_state.depository))
-
-current_stage_idx = st.session_state.active_stage
-
+# Sequential Tabs (including User & Rights Management for Admin Portal Manager)
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
+    [
+        "1. Calendar Upload & Extract",
+        "2. Multi-University Command",
+        "3. Schedule & Bridge Activities",
+        "4. LMS → Live Session → Exam",
+        "5. HOD Outcome & Closure",
+        "6. Central Depository & Reports",
+        "7. User & Access Rights",
+    ]
+)
 
 # ============================================================================
-# STAGE 1: ACADEMIC CALENDAR UPLOAD & AUTO-EXTRACTION
+# TAB 1: CALENDAR UPLOAD & AUTO-EXTRACTION + INLINE NEW UNIVERSITY ONBOARDING
 # ============================================================================
-if current_stage_idx == 0:
-    st.subheader("Step 1 of 6: Academic Calendar Upload & Auto-Extraction")
-    st.caption("Upload university calendars (PDF, Word, Excel, CSV, OCR, ZIP) or Google Drive links and notify Content Creation, LMS, Session & Exam teams.")
-
+with tab1:
+    st.subheader("Step 1: Academic Calendar Upload & Auto-Extraction")
     if not perms["can_upload_calendar"]:
-        st.warning("Read-Only View: Only Associate Director / Admin Portal Manager can upload or sync new university calendars.")
+        st.warning(
+            f"🔒 **Permission Restricted:** Your credentials (**{user['roleLabel']}**) do not permit uploading master university calendars or onboarding new universities. Only **Admin Portal Managers** have calendar ingestion rights."
+        )
     else:
-        left_col, right_col = st.columns([1.15, 1])
-        with left_col:
-            uni_choices = [
-                "-- Auto-Detect from Document / Link --",
-                "+ Add New University...",
-                "- Remove a University...",
-            ] + [u["name"] for u in st.session_state.universities]
-            chosen_uni_opt = st.selectbox("1️⃣ Select University (Add / Remove University)", uni_choices)
+        col_left, col_right = st.columns([1.1, 1.1], gap="large")
+        with col_left:
+            uni_choices = ["-- Auto-Detect from Document / Link --"] + [
+                u["name"] for u in st.session_state.universities
+            ] + ["+ Add New University..."]
 
-            if chosen_uni_opt == "+ Add New University...":
-                with st.form("add_uni_form"):
-                    new_u_name = st.text_input("New University Full Name")
+            chosen_uni = st.selectbox("Select University (or Add New University)", uni_choices)
+
+            if chosen_uni == "+ Add New University...":
+                with st.form("add_uni_inline_form"):
+                    st.markdown("#### Onboard New Partner University")
+                    new_u_name = st.text_input("University Full Name*", placeholder="e.g., Amity University Online, Noida")
+                    c_u1, c_u2 = st.columns(2)
+                    new_u_short = c_u1.text_input("Short Code", placeholder="e.g., Amity Online")
+                    new_u_loc = c_u2.text_input("Location", placeholder="City, State")
                     new_u_progs = st.text_input("Programs (comma-separated)", value="MBA, MCA, BBA, BCA")
-                    if st.form_submit_button("✅ Register University", type="primary"):
+                    if st.form_submit_button("Register University", type="primary"):
                         if new_u_name.strip():
                             st.session_state.universities.append(
                                 {
-                                    "id": f"uni-{int(time.time())}",
+                                    "id": f"uni-{int(datetime.now().timestamp())}",
                                     "name": new_u_name.strip(),
+                                    "shortName": new_u_short.strip() or new_u_name[:12],
+                                    "location": new_u_loc.strip() or "India",
+                                    "accreditation": "UGC-DEB Approved",
                                     "programs": [p.strip() for p in new_u_progs.split(",") if p.strip()],
+                                    "specializations": ["General", "Finance", "Marketing", "Data Science"],
                                 }
                             )
-                            st.session_state.alliance_partner_map[new_u_name.strip()] = st.session_state.notification_rules.get("Alliance Partners", "")
-                            st.success(f"Registered '{new_u_name.strip()}'!")
+                            st.success(f"Onboarded '{new_u_name.strip()}'! Select it from the dropdown above.")
                             st.rerun()
 
-            elif chosen_uni_opt == "- Remove a University...":
-                rem_u = st.selectbox("Select University to Remove", [u["name"] for u in st.session_state.universities])
-                if st.button("🗑️ Confirm Remove University", type="primary"):
-                    st.session_state.universities = [u for u in st.session_state.universities if u["name"] != rem_u]
-                    st.success(f"Removed '{rem_u}'.")
-                    st.rerun()
+            c1, c2 = st.columns(2)
+            ext_batch = c1.text_input("Admission Batch", value="July 2026")
+            ext_session = c2.text_input("Academic Session", value="July 2026 – June 2027")
 
-            target_uni_clean = "" if chosen_uni_opt.startswith(("--", "+", "-")) else chosen_uni_opt
+            c3, c4, c5 = st.columns(3)
+            ext_prog = c3.text_input("Program", value="MBA")
+            ext_spec = c4.text_input("Specialization", value="General")
+            ext_sem = c5.selectbox("Semester", ["Sem 1", "Sem 2", "Sem 3", "Sem 4", "Sem 5", "Sem 6"])
 
-            b_col1, b_col2 = st.columns(2)
-            in_batch = b_col1.selectbox("2️⃣ Admission Batch", ["Auto-Detect from Calendar", "July 2026", "Jan 2027", "July 2027"])
-            in_session = b_col2.text_input("3️⃣ Academic Session", value="Auto-Detect per Semester (2026–2028)")
-
-            p_col1, p_col2, p_col3 = st.columns(3)
-            in_prog = p_col1.selectbox("4️⃣ Program", ["Auto-Detect from Calendar", "MBA", "MCA", "M.Com", "BBA", "BCA"])
-            in_spec = p_col2.text_input("5️⃣ Specialization", value="General")
-            in_sem = p_col3.selectbox("6️⃣ Semester", ["Auto-Detect All Semesters", "Sem 1", "Sem 2", "Sem 3", "Sem 4", "Sem 5", "Sem 6"])
-
-            src_mode = st.radio("7️⃣ Calendar Source", ["Upload Calendar File", "Google Drive Link"], horizontal=True)
-            uploaded_cal = None
+            source_mode = st.radio("Calendar Source", ["Upload Calendar File", "Google Drive Link"], horizontal=True)
+            uploaded_cal_file = None
             gdrive_url = ""
-            if src_mode == "Upload Calendar File":
-                uploaded_cal = st.file_uploader(
-                    "Upload University Calendar (PDF, Word, Excel, CSV, TXT, Image OCR, ZIP)",
-                    type=["pdf", "doc", "docx", "xlsx", "xls", "csv", "txt", "png", "jpg", "jpeg", "zip"],
+
+            if source_mode == "Upload Calendar File":
+                uploaded_cal_file = st.file_uploader(
+                    "Upload University Calendar (.pdf, .docx, .csv, .txt)",
+                    type=["pdf", "docx", "csv", "txt"],
                 )
             else:
-                gdrive_url = st.text_input("Paste Public Google Drive / Sheets Link")
-
-            raw_cal_text = st.text_area("Extracted / Pasted Calendar Text", height=120)
-            if st.button("⚡ Run Auto-Extraction Engine", type="primary", use_container_width=True):
-                combined_txt = raw_cal_text
-                if uploaded_cal is not None:
-                    combined_txt = extract_text_from_uploaded_file(uploaded_cal) + "\n" + raw_cal_text
-                elif gdrive_url.strip():
-                    combined_txt = f"Google Drive Calendar ({gdrive_url})\n" + raw_cal_text
-
-                st.session_state.extracted_preview = parse_calendar_milestones(
-                    combined_txt, target_uni_clean, in_batch, in_session, in_prog, in_spec, in_sem
+                gdrive_url = st.text_input(
+                    "Google Drive File or Shared Folder URL",
+                    placeholder="https://drive.google.com/drive/folders/...",
                 )
-                st.success(f"Extracted {len(st.session_state.extracted_preview)} milestone(s) ready for review.")
 
-        with right_col:
-            st.markdown("#### Extracted Milestones & Selective Notification Dispatch")
-            if not st.session_state.extracted_preview:
-                st.info("Upload a university calendar or paste a Google Drive link on the left to preview extracted milestones.")
+            sample_btn = st.button("Load Sample KUK Calendar Text")
+            if sample_btn:
+                st.session_state["sample_cal_txt"] = (
+                    "Kurukshetra University (CDOE) July 2026 Batch\n"
+                    "Orientation & LMS Activation: 10th August 2026\n"
+                    "Live Online PCP Sessions: 18th August 2026 to 20th November 2026\n"
+                    "Continuous Internal Assessment (CIA) Submission: Before 25th November 2026\n"
+                    "Term End Online Examination: 05th December 2026 to 22nd December 2026\n"
+                    "Result Declaration: January 2027"
+                )
+
+            raw_cal_text = st.text_area(
+                "Extracted / Pasted Calendar Text",
+                value=st.session_state.get("sample_cal_txt", ""),
+                height=130,
+            )
+
+            if st.button("Run Auto-Extraction Engine", type="primary", use_container_width=True):
+                file_text = extract_text_from_uploaded_file(uploaded_cal_file)
+                drive_fetched_text = ""
+                if source_mode == "Google Drive Link" and gdrive_url.strip():
+                    ok_drive, fetched_body = fetch_public_google_sheet_or_doc(gdrive_url)
+                    if ok_drive:
+                        drive_fetched_text = fetched_body
+                        st.info("🔗 Live content fetched directly from Google Sheet / Google Doc link!")
+                combined_text = "\n".join(
+                    [t for t in [file_text, drive_fetched_text, raw_cal_text, gdrive_url] if t.strip()]
+                )
+                src_label = (
+                    uploaded_cal_file.name
+                    if uploaded_cal_file
+                    else (gdrive_url if gdrive_url else "Manual Calendar Text")
+                )
+                target_u = "" if chosen_uni in ["-- Auto-Detect from Document / Link --", "+ Add New University..."] else chosen_uni
+                meta_payload = {
+                    "university": target_u,
+                    "admissionBatch": ext_batch,
+                    "academicSession": ext_session,
+                    "program": ext_prog,
+                    "specialization": ext_spec,
+                    "semester": ext_sem,
+                }
+                st.session_state.extracted_preview = run_calendar_extraction(combined_text, meta_payload, src_label)
+                st.session_state["last_extract_source"] = {
+                    "fileName": uploaded_cal_file.name if uploaded_cal_file else f"GDrive_Import_{ext_batch.replace(' ', '_')}.pdf",
+                    "sourceType": "Google Drive Sync" if source_mode == "Google Drive Link" else "File Upload",
+                    "sourceUrl": gdrive_url if source_mode == "Google Drive Link" else f"local://{uploaded_cal_file.name if uploaded_cal_file else 'calendar.pdf'}",
+                }
+                st.success(f"Extracted {len(st.session_state.extracted_preview)} milestones! Review on the right.")
+
+        with col_right:
+            st.markdown("#### Extracted Milestones & Department Mapping Preview")
+            preview_list = st.session_state.extracted_preview
+            if not preview_list:
+                st.info("Upload a calendar file or paste a Google Drive link on the left to preview extracted milestones.")
             else:
-                prev_df = pd.DataFrame(st.session_state.extracted_preview)
-                st.dataframe(prev_df[["department", "semester", "title", "displayDate", "endDate"]], use_container_width=True)
-
-                sync_mode = st.radio(
-                    "Sync Mode",
-                    [
-                        "➕ Append / Add New Milestones (Keep Existing)",
-                        "🔄 Replace Existing Milestones for Matching University / Batch / Semester",
-                    ],
-                )
-                notify_depts = st.multiselect(
-                    "Selectively Notify Department Leads (with Reporting Manager CC)",
-                    ["Content Creation Dept", "LMS Operations", "Online Session Dept", "Exam Department"],
-                    default=["Content Creation Dept", "LMS Operations", "Online Session Dept", "Exam Department"],
-                )
-                notify_alliance = st.checkbox("Also send schedule confirmation to University Alliance Partner", value=False)
-
-                if st.button("✅ Sync to Master Schedule & Notify Selected", type="primary", use_container_width=True):
-                    items = st.session_state.extracted_preview
-                    u_name = items[0]["university"]
-                    u_batch = items[0]["admissionBatch"]
-                    u_sem = items[0]["semester"]
-
-                    if sync_mode.startswith("🔄"):
-                        st.session_state.activities = [
-                            a for a in st.session_state.activities
-                            if not (a["university"] == u_name and a["admissionBatch"] == u_batch and a["semester"] == u_sem)
-                        ]
-
-                    st.session_state.activities = items + st.session_state.activities
-                    st.session_state.depository.insert(
-                        0,
-                        {
-                            "id": f"dep-{int(time.time())}",
-                            "university": u_name,
-                            "admissionBatch": u_batch,
-                            "academicSession": items[0]["academicSession"],
-                            "semester": u_sem,
-                            "fileName": uploaded_cal.name if uploaded_cal else "Calendar_Import.pdf",
-                            "sourceType": "File Upload" if uploaded_cal else "Google Drive / Text",
-                            "uploadedBy": display_user_name,
-                            "uploadedAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                            "extractedCount": len(items),
-                            "status": "Verified & Archived",
-                        },
+                for item in preview_list:
+                    st.markdown(
+                        f"**[{item['department']}]** {item['title']}  \n"
+                        f"📅 `{item['displayDate']}` • 🏛️ {item['university']} • 🎓 {item['admissionBatch']} ({item['semester']})"
                     )
+                    st.divider()
 
-                    for d_name in notify_depts:
-                        d_tasks = [t for t in items if t["department"] == d_name]
-                        if d_tasks:
-                            send_sla_commitment_email_to_members(u_name, u_batch, d_name, d_tasks)
-
-                    if notify_alliance:
-                        ap_email = st.session_state.alliance_partner_map.get(u_name, st.session_state.notification_rules.get("Alliance Partners", ""))
-                        if ap_email:
-                            send_portal_email(
-                                to_emails=ap_email,
-                                cc_emails=st.session_state.notification_cc_rules.get("Alliance Partners", ""),
-                                subject=f"[Academic Operations] Official Calendar Synced — {u_name} ({u_batch})",
-                                headline="Official Academic Calendar Synchronized",
-                                body_html=f"<p>The official academic calendar for <strong>{u_name}</strong> ({u_batch}) has been synchronized across Content Creation, LMS, Live Session, and Exam teams.</p>",
-                                task_count=len(items),
-                            )
-
-                    st.session_state.extracted_preview = []
-                    st.success(f"Synced {len(items)} milestones for {u_name} and notified selected teams!")
-                    st.rerun()
-
-            with st.expander("⏳ University Calendar Not Received Yet? Generate Provisional (YTBP) & Trigger Alliance Partner"):
-                ytbp_uni = st.selectbox("University Pending Calendar", [u["name"] for u in st.session_state.universities], key="ytbp_u")
-                ytbp_batch = st.selectbox("Intake Batch", ["July 2026", "Jan 2027", "July 2027"], key="ytbp_b")
-                if st.button("🚀 Generate Provisional YTBP & Email Alliance Partner", use_container_width=True):
-                    base_dt = date.today() + timedelta(days=15)
-                    provisional = [
-                        {
-                            "id": f"ytbp-{int(time.time())}-1",
-                            "university": ytbp_uni,
-                            "admissionBatch": ytbp_batch,
-                            "academicSession": f"{ytbp_batch} Provisional",
-                            "program": "MBA",
-                            "specialization": "General",
-                            "semester": "Sem 1",
-                            "department": "Content Creation Dept",
-                            "category": "SLM & Study Material Delivery",
-                            "title": "[YTBP] Prepare & Hand Over Provisional Sem 1 SLM Package to LMS",
-                            "startDate": base_dt.isoformat(),
-                            "endDate": base_dt.isoformat(),
-                            "displayDate": "YTBP (Awaiting University Circular)",
-                            "status": "YTBP",
-                            "managerDeadline": "",
-                            "owner": "Content Creation Dept Lead",
-                            "notes": "Provisional baseline until official calendar arrives.",
-                        },
-                        {
-                            "id": f"ytbp-{int(time.time())}-2",
-                            "university": ytbp_uni,
-                            "admissionBatch": ytbp_batch,
-                            "academicSession": f"{ytbp_batch} Provisional",
-                            "program": "MBA",
-                            "specialization": "General",
-                            "semester": "Sem 1",
-                            "department": "LMS Operations",
-                            "category": "Orientation & Onboarding",
-                            "title": "[YTBP] Stage Provisional LMS Shell & Student Onboarding Checklist",
-                            "startDate": (base_dt + timedelta(days=5)).isoformat(),
-                            "endDate": (base_dt + timedelta(days=5)).isoformat(),
-                            "displayDate": "YTBP (Awaiting University Circular)",
-                            "status": "YTBP",
-                            "managerDeadline": "",
-                            "owner": "LMS Operations Lead",
-                            "notes": "Provisional baseline until official calendar arrives.",
-                        },
-                    ]
-                    st.session_state.activities = provisional + st.session_state.activities
-                    next_rem = add_working_days(date.today(), 5)
-                    ap_to = st.session_state.alliance_partner_map.get(ytbp_uni, st.session_state.notification_rules.get("Alliance Partners", ""))
-                    st.session_state.alliance_reminder_tracker.insert(
-                        0,
-                        {
-                            "university": ytbp_uni,
-                            "batch": ytbp_batch,
-                            "allianceEmail": ap_to,
-                            "lastSent": date.today().isoformat(),
-                            "nextReminder": next_rem.isoformat(),
-                            "count": 1,
-                            "status": "Active (5-Working-Day Cycle)",
-                        },
-                    )
-                    send_portal_email(
-                        to_emails=ap_to,
-                        cc_emails=st.session_state.notification_cc_rules.get("Alliance Partners", ""),
-                        subject=f"[Academic Operations] Request for Official Academic Calendar — {ytbp_uni} ({ytbp_batch})",
-                        headline="Official Academic Calendar Awaited (5-Working-Day TAT)",
-                        body_html=f"<p>Dear Alliance Partner,</p><p>We have initiated provisional readiness for <strong>{ytbp_uni} ({ytbp_batch})</strong>. Kindly share the official academic calendar at your earliest convenience. Next automated follow-up is scheduled for <strong>{next_rem.isoformat()}</strong> (5 working days).</p>",
-                    )
-                    st.success(f"Generated YTBP baseline and initiated 5-working-day Alliance reminder (Next: {next_rem.isoformat()}).")
-                    st.rerun()
-
-
-# ============================================================================
-# STAGE 2: CALENDAR INDEX & UNIVERSITY-WISE SELECTIVE REMINDER DISPATCH
-# ============================================================================
-elif current_stage_idx == 1:
-    st.subheader("Step 2 of 6: Academic Calendar Compliance Index & Selective University Reminders")
-    st.caption("Monitor uploaded vs. pending university calendars and dispatch selective university-wise reminders to Alliance Partners or Department Leads.")
-
-    uploaded_unis = {d["university"] for d in st.session_state.depository}
-    idx_rows = []
-    for u in st.session_state.universities:
-        u_acts = [a for a in st.session_state.activities if a["university"] == u["name"]]
-        idx_rows.append(
-            {
-                "University": u["name"],
-                "Calendar Status": "✅ Uploaded" if u["name"] in uploaded_unis else "⏳ Pending / YTBP",
-                "Active Milestones": len(u_acts),
-                "Alliance Partner": st.session_state.alliance_partner_map.get(u["name"], "Not Assigned"),
-            }
-        )
-    st.dataframe(pd.DataFrame(idx_rows), use_container_width=True)
-
-    st.markdown("#### 📨 University-Wise Selective Email & 5-Working-Day Reminder Dispatch")
-    with st.container(border=True):
-        sel_col1, sel_col2 = st.columns([1.2, 1])
-        target_unis_sel = sel_col1.multiselect(
-            "Select Specific University(ies) to Notify",
-            [u["name"] for u in st.session_state.universities],
-            default=[u["name"] for u in st.session_state.universities if u["name"] not in uploaded_unis][:1],
-        )
-        target_depts_sel = sel_col2.multiselect(
-            "Select Department(s) for SLA Reminder (Optional)",
-            ["Content Creation Dept", "LMS Operations", "Online Session Dept", "Exam Department"],
-            default=["Content Creation Dept", "LMS Operations"],
-        )
-
-        btn_c1, btn_c2 = st.columns(2)
-        if btn_c1.button("🔔 Send Selective Alliance Partner Reminder (5-Working-Day Clock)", type="primary", use_container_width=True):
-            if not target_unis_sel:
-                st.warning("Select at least one university above.")
-            else:
-                next_rem = add_working_days(date.today(), 5)
-                for u_item in target_unis_sel:
-                    ap_email = st.session_state.alliance_partner_map.get(u_item, st.session_state.notification_rules.get("Alliance Partners", ""))
-                    send_portal_email(
-                        to_emails=ap_email,
-                        cc_emails=st.session_state.notification_cc_rules.get("Alliance Partners", ""),
-                        subject=f"[Reminder] Official Academic Calendar Awaited — {u_item}",
-                        headline=f"5-Working-Day Calendar Follow-Up: {u_item}",
-                        body_html=f"<p>Dear Alliance Partner,</p><p>This is a targeted follow-up requesting the official academic calendar for <strong>{u_item}</strong> so Content Creation, LMS, Session, and Exam teams can lock SLAs. Next reminder date: <strong>{next_rem.isoformat()}</strong>.</p>",
-                    )
-                st.success(f"Dispatched selective Alliance reminders for {len(target_unis_sel)} university(ies).")
-
-        if btn_c2.button("📧 Send Selective Department SLA Reminder", use_container_width=True):
-            if not target_unis_sel or not target_depts_sel:
-                st.warning("Select at least one university and one department.")
-            else:
-                sent_cnt = 0
-                for u_item in target_unis_sel:
-                    for d_item in target_depts_sel:
-                        matching_tasks = [
-                            a for a in st.session_state.activities
-                            if a["university"] == u_item and a["department"] == d_item and a["status"] not in ("Completed", "Closed / Verified")
-                        ]
-                        if matching_tasks:
-                            send_sla_commitment_email_to_members(u_item, matching_tasks[0]["admissionBatch"], d_item, matching_tasks)
-                            sent_cnt += 1
-                st.success(f"Sent {sent_cnt} targeted department SLA reminder email(s).")
-
-
-# ============================================================================
-# STAGE 3: SCHEDULE & BRIDGE ACTIVITIES
-# ============================================================================
-elif current_stage_idx == 2:
-    st.subheader("Step 3 of 6: Master Schedule & Intermediate Bridge Activities")
-    st.caption("Edit milestone timelines inline or insert custom Bridge Activities (e.g., pre-onboarding SLM orientation) during YTBP windows.")
-
-    if not filtered_df.empty:
-        edited = st.data_editor(
-            filtered_df[["id", "university", "admissionBatch", "semester", "department", "title", "displayDate", "endDate", "status", "notes"]],
-            use_container_width=True,
-            num_rows="dynamic",
-            disabled=["id"],
-            key="master_schedule_editor",
-        )
-        if st.button("💾 Save Schedule Edits", type="primary"):
-            updated_map = edited.set_index("id").to_dict(orient="index")
-            new_acts = []
-            for act in st.session_state.activities:
-                if act["id"] in updated_map:
-                    act.update(updated_map[act["id"]])
-                    new_acts.append(act)
-                elif act["id"] not in set(filtered_df["id"]):
-                    new_acts.append(act)
-            st.session_state.activities = new_acts
-            st.success("Master schedule updated!")
-            st.rerun()
-
-    with st.expander("➕ Add Custom Bridge / Intermediate Activity"):
-        with st.form("bridge_form"):
-            b_uni = st.selectbox("University", [u["name"] for u in st.session_state.universities])
-            b_dept = st.selectbox("Owner Department", ["Content Creation Dept", "LMS Operations", "Online Session Dept", "Exam Department"])
-            b_title = st.text_input("Bridge Activity Title", value="Bridge Activity: Pre-Term SLM & Orientation Readiness")
-            b_date = st.date_input("Target Date", value=date.today() + timedelta(days=10))
-            if st.form_submit_button("✅ Add Bridge Activity", type="primary"):
-                st.session_state.activities.insert(
-                    0,
-                    {
-                        "id": f"brg-{int(time.time())}",
-                        "university": b_uni,
-                        "admissionBatch": "July 2026",
-                        "academicSession": "July 2026 – June 2027",
-                        "program": "MBA",
-                        "specialization": "General",
-                        "semester": "Sem 1",
-                        "department": b_dept,
-                        "category": "Bridge / Intermediate Activity",
-                        "title": b_title,
-                        "startDate": b_date.isoformat(),
-                        "endDate": b_date.isoformat(),
-                        "displayDate": b_date.strftime("%d %b %Y"),
-                        "status": "Planned",
-                        "managerDeadline": "",
-                        "owner": f"{b_dept} Lead",
-                        "notes": "Custom bridge activity added in Step 3.",
-                    },
-                )
-                st.success("Added Bridge Activity!")
-                st.rerun()
-
-
-# ============================================================================
-# STAGE 4: ROLE-LOCKED EXECUTION (CONTENT CREATION -> LMS -> SESSION -> EXAM)
-# ============================================================================
-elif current_stage_idx == 3:
-    st.subheader("Step 4 of 6: Role-Locked Execution (Content Creation → LMS → Online Session → Exam)")
-    st.caption("Stage 1: Content Creation (SLM) → Stage 2: LMS Operations → Stage 3: Online Session Dept → Stage 4: Exam Department. Commit target dates within 24 hours.")
-
-    stages_cfg = [
-        ("Content Creation Dept", "📚 Stage 1: Content Creation (SLM)"),
-        ("LMS Operations", "💻 Stage 2: LMS Operations"),
-        ("Online Session Dept", "🎥 Stage 3: Online Session Dept"),
-        ("Exam Department", "📝 Stage 4: Exam Department"),
-    ]
-    cols = st.columns(4)
-
-    for col, (dept_name, heading) in zip(cols, stages_cfg):
-        with col:
-            st.markdown(f"#### {heading}")
-            can_edit_dept = perms["can_edit_all_depts"] or (dept_name in perms["allowed_departments"])
-            dept_tasks = [a for a in st.session_state.activities if a["department"] == dept_name]
-            if sel_uni != "All":
-                dept_tasks = [a for a in dept_tasks if a["university"] == sel_uni]
-
-            if not dept_tasks:
-                st.info("No tasks in scope.")
-            for task in dept_tasks:
-                with st.container(border=True):
-                    st.markdown(f"**{task['title']}**")
-                    st.caption(f"🏛️ {task['university']} • {task['semester']} ({task['admissionBatch']})")
-                    st.caption(f"📅 Official: {task['displayDate']} | Target: `{task['endDate']}`")
-                    st.markdown(f"Status: **`{task['status']}`** | Deadline: `{task.get('managerDeadline') or 'Not yet committed'}`")
-
-                    if not can_edit_dept:
-                        st.caption(f"🔒 Locked: Only {dept_name} can update")
-                    else:
-                        new_dl = st.date_input(
-                            "My Completion Deadline",
-                            value=date.today() + timedelta(days=5),
-                            key=f"dl_{task['id']}",
-                        )
-                        remark_txt = st.text_input("Action / SLM Handover Note", value=task.get("notes", ""), key=f"rem_{task['id']}")
-                        b1, b2 = st.columns(2)
-                        if b1.button("📅 Commit", key=f"com_{task['id']}", use_container_width=True):
-                            task["managerDeadline"] = new_dl.isoformat()
-                            task["status"] = "In Progress"
-                            task["notes"] = remark_txt
-                            send_portal_email(
-                                to_emails=st.session_state.notification_cc_rules.get(dept_name, "sandeep.shrivastava@university-ops.edu.in"),
-                                subject=f"[Deadline Committed] {dept_name} — {task['university']}",
-                                headline=f"{dept_name} Committed Target Date: {new_dl.isoformat()}",
-                                body_html=f"<p><strong>{display_user_name}</strong> committed target date <strong>{new_dl.isoformat()}</strong> for <em>{task['title']}</em> ({task['university']}).</p>",
-                            )
-                            st.success("Committed & Admin Notified!")
-                            st.rerun()
-
-                        if b2.button("✅ Done", key=f"done_{task['id']}", type="primary", use_container_width=True):
-                            task["status"] = "Completed"
-                            task["notes"] = remark_txt
-                            send_portal_email(
-                                to_emails=st.session_state.notification_cc_rules.get(dept_name, "sandeep.shrivastava@university-ops.edu.in"),
-                                subject=f"[Deliverable Completed] {dept_name} — {task['university']}",
-                                headline=f"Deliverable Completed by {dept_name}",
-                                body_html=f"<p><strong>{display_user_name}</strong> marked <em>{task['title']}</em> ({task['university']}) as <strong>Completed</strong>.<br/>Remarks: {remark_txt}</p>",
-                            )
-                            st.success("Marked Completed!")
-                            st.rerun()
-
-
-# ============================================================================
-# STAGE 5: HOD CLOSURE & SLA RECONCILIATION
-# ============================================================================
-elif current_stage_idx == 4:
-    st.subheader("Step 5 of 6: HOD Outcome Date Extraction & SLA Variance Closure")
-    st.caption("Enter actual HOD completion statements (e.g., 'Result declared on 12/06/2027') to automatically classify SLA timeliness.")
-
-    for act in st.session_state.activities:
-        if sel_uni != "All" and act["university"] != sel_uni:
-            continue
-        with st.container(border=True):
-            c1, c2 = st.columns([2.2, 1])
-            with c1:
-                st.markdown(f"**{act['title']}** — `{act['department']}`")
-                st.caption(f"🏛️ {act['university']} | Batch: {act['admissionBatch']} | Target End Date: `{act['endDate']}` | Status: `{act['status']}`")
-                if act.get("slaResult"):
-                    sr = act["slaResult"]
-                    st.success(f"Verified Actual Date: **{sr['actual_date']}** → **{sr['timeliness']}** ({sr['variance']})")
-            with c2:
-                hod_stmt = st.text_input("HOD Outcome Statement / Date", placeholder="e.g., 14/05/2027", key=f"hod_{act['id']}")
-                if st.button("🏅 Verify & Close SLA", key=f"hod_btn_{act['id']}", use_container_width=True):
-                    res = parse_outcome_date_and_variance(hod_stmt, act["endDate"])
-                    act["slaResult"] = res
-                    act["status"] = "Delayed" if res["timeliness"] == "Delayed" else "Closed / Verified"
-                    st.rerun()
-
-
-# ============================================================================
-# STAGE 6: CENTRAL DEPOSITORY & INSTANT ADMIN VAULT DELETION
-# ============================================================================
-elif current_stage_idx == 5:
-    st.subheader("Step 6 of 6: Central Depository & Governance Report Exports")
-    st.caption("Unified repository of uploaded academic calendars, instant admin vault deletion, and downloadable CSV/HTML audit reports.")
-
-    exp_c1, exp_c2 = st.columns(2)
-    csv_data = filtered_df.to_csv(index=False).encode("utf-8") if not filtered_df.empty else b""
-    exp_c1.download_button(
-        "📥 Download Master Schedule & SLA Report (CSV)",
-        data=csv_data,
-        file_name=f"Academic_Operations_Report_{date.today()}.csv",
-        mime="text/csv",
-        type="primary",
-        use_container_width=True,
-    )
-
-    html_table = filtered_df.to_html(index=False) if not filtered_df.empty else "<p>No records in current filter.</p>"
-    html_report = f"""
-    <html><head><meta charset="utf-8"><title>Academic Operations Governance Audit Report</title>
-    <style>body{{font-family:sans-serif;padding:24px}}table{{width:100%;border-collapse:collapse;font-size:12px}}th{{background:#111827;color:#fff;padding:8px;text-align:left}}td{{border-bottom:1px solid #e2e8f0;padding:8px}}</style>
-    </head><body><h2>Multi-University Academic Operations &amp; SLA Audit Report</h2>
-    <p><strong>Generated By:</strong> {display_user_name} ({perms['label']}) | <strong>Date:</strong> {datetime.now().strftime('%Y-%m-%d %H:%M')}</p>
-    {html_table}
-    </body></html>
-    """.encode("utf-8")
-    exp_c2.download_button(
-        "📄 Download Executive Audit Summary (HTML)",
-        data=html_report,
-        file_name=f"Governance_Audit_{date.today()}.html",
-        mime="text/html",
-        use_container_width=True,
-    )
-
-    st.markdown("#### Archived Calendar Files in Central Depository")
-    can_delete_vault = perms.get("can_upload_calendar") or perms.get("can_manage_users") or user.get("role") == "ADMIN_PORTAL_MANAGER"
-    purge_milestones_on_del = (
-        st.checkbox(
-            "Also remove linked scheduled milestones from Master Schedule when deleting a calendar",
-            value=True,
-            key="vault_purge_milestones_chk",
-        )
-        if can_delete_vault
-        else False
-    )
-
-    if not st.session_state.depository:
-        st.info("No academic calendars currently archived in Central Depository.")
-    else:
-        for rec in list(st.session_state.depository):
-            if sel_uni != "All" and rec["university"] != sel_uni:
-                continue
-            with st.container(border=True):
-                v_col1, v_col2 = st.columns([4, 1])
-                with v_col1:
-                    st.markdown(f"📄 **{rec['fileName']}** — `{rec['sourceType']}` • **{rec['status']}**")
-                    st.caption(
-                        f"🏛️ {rec['university']} | Batch: {rec['admissionBatch']} | Session: {rec.get('academicSession', 'N/A')} | "
-                        f"Scope: {rec.get('semester', 'All')} | Milestones: {rec['extractedCount']} | Uploaded: {rec['uploadedAt']} by {rec['uploadedBy']}"
-                    )
-                with v_col2:
-                    if can_delete_vault:
-                        if st.button("🗑️ Delete", key=f"del_vault_{rec['id']}", use_container_width=True):
-                            st.session_state.depository = [
-                                d for d in st.session_state.depository if d["id"] != rec["id"]
-                            ]
-                            if purge_milestones_on_del:
-                                before_cnt = len(st.session_state.activities)
-                                st.session_state.activities = [
-                                    a
-                                    for a in st.session_state.activities
-                                    if not (
-                                        a["university"] == rec["university"]
-                                        and (
-                                            rec["admissionBatch"] in a["admissionBatch"]
-                                            or a["admissionBatch"] in rec["admissionBatch"]
-                                        )
-                                    )
-                                ]
-                                removed_cnt = before_cnt - len(st.session_state.activities)
-                                st.success(f"Deleted '{rec['fileName']}' and purged {removed_cnt} linked milestone(s).")
-                            else:
-                                st.success(f"Deleted '{rec['fileName']}' from Central Depository.")
-                            st.rerun()
-
-
-# ============================================================================
-# STAGE 7: USERS, CONTENT CREATION & MULTI-CC NOTIFICATION RULES
-# ============================================================================
-elif current_stage_idx == 6:
-    st.subheader("Module 7: Users, Department Recipients & Multiple CC Governance")
-    st.caption("Configure Primary Recipients (To), comma-separated Multiple Reporting Manager CCs (Cc), and University Alliance Partner mappings.")
-
-    if not perms["can_manage_users"]:
-        st.warning("Only Associate Director / Admin Portal Manager can modify user credentials and CC notification rules.")
-    else:
-        with st.container(border=True):
-            st.markdown("#### 📬 Department Primary Recipients (`To`) & Multiple Reporting Manager CCs (`Cc`)")
-            for dept_key in [
-                "Content Creation Dept",
-                "LMS Operations",
-                "Online Session Dept",
-                "Exam Department",
-                "Academic Audit",
-                "Alliance Partners",
-            ]:
-                c_to, c_cc = st.columns(2)
-                st.session_state.notification_rules[dept_key] = c_to.text_input(
-                    f"{dept_key} — Primary Recipient(s) [To]",
-                    value=st.session_state.notification_rules.get(dept_key, ""),
-                    key=f"to_{dept_key}",
-                )
-                st.session_state.notification_cc_rules[dept_key] = c_cc.text_input(
-                    f"{dept_key} — Multiple Reporting Manager CCs [Cc, comma-separated]",
-                    value=st.session_state.notification_cc_rules.get(dept_key, ""),
-                    key=f"cc_{dept_key}",
-                )
-
-        with st.container(border=True):
-            st.markdown("#### 🤝 University-Wise Alliance Partner Assignment")
-            for u_obj in st.session_state.universities:
-                u_n = u_obj["name"]
-                st.session_state.alliance_partner_map[u_n] = st.text_input(
-                    f"Alliance Partner Email(s) for {u_n}",
-                    value=st.session_state.alliance_partner_map.get(u_n, ""),
-                    key=f"ap_{u_obj['id']}",
-                )
-
-        with st.container(border=True):
-            st.markdown("#### 👥 Authorized Portal Users Directory")
-            st.dataframe(pd.DataFrame(st.session_state.authorized_users), use_container_width=True)
-            with st.form("add_portal_user_form"):
-                u1, u2, u3, u4 = st.columns(4)
-                nu_name = u1.text_input("Full Name")
-                nu_email = u2.text_input("Institutional Email")
-                nu_mob = u3.text_input("Mobile (+91...)")
-                nu_role = u4.selectbox("Role", list(ROLE_PERMISSIONS.keys()))
-                if st.form_submit_button("➕ Add Authorized User", type="primary"):
-                    if nu_name.strip() and nu_email.strip():
-                        st.session_state.authorized_users.append(
+                def _execute_master_sync():
+                        st.session_state.activities = preview_list + st.session_state.activities
+                        src_meta = st.session_state.get("last_extract_source", {})
+                        target_uni = preview_list[0]["university"]
+                        st.session_state.depository.insert(
+                            0,
                             {
-                                "email": nu_email.strip(),
-                                "mobile": nu_mob.strip(),
-                                "name": nu_name.strip(),
-                                "role": nu_role,
-                                "universities": "All",
-                            }
+                                "id": f"dep-{int(datetime.now().timestamp())}",
+                                "university": target_uni,
+                                "admissionBatch": preview_list[0]["admissionBatch"],
+                                "academicSession": preview_list[0]["academicSession"],
+                                "semester": preview_list[0]["semester"],
+                                "fileName": src_meta.get("fileName", "Uploaded_Academic_Calendar.pdf"),
+                                "sourceType": src_meta.get("sourceType", "File Upload"),
+                                "sourceUrl": src_meta.get("sourceUrl", "local://calendar.pdf"),
+                                "uploadedBy": f"{user['name']} ({user['roleLabel']})",
+                                "uploadedAt": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
+                                "extractedCount": len(preview_list),
+                                "status": "Verified & Archived",
+                                "linkedReports": [
+                                    {
+                                        "reportName": f"{target_uni[:12].replace(' ', '_')}_{preview_list[0]['admissionBatch'].replace(' ', '')}_Initial_Plan.csv",
+                                        "reportType": "CSV Schedule",
+                                        "generatedAt": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
+                                        "generatedBy": user["name"],
+                                        "departmentScope": "All Departments",
+                                    }
+                                ],
+                            },
                         )
-                        st.success(f"Added {nu_name.strip()} ({nu_role})!")
+                        st.session_state.extracted_preview = []
+                        st.success("Synced to schedule and archived in Central Depository!")
                         st.rerun()
 
-        if st.session_state.email_dispatch_logs:
-            st.markdown("#### 📜 Live Outbound Email & Multiple-CC Audit Log")
-            st.dataframe(pd.DataFrame(st.session_state.email_dispatch_logs), use_container_width=True)
+                if st.button("Sync to Master Schedule & Archive in Central Depository", type="primary", use_container_width=True):
+                    confirm_destructive_action(
+                        "Sync to Master Schedule",
+                        f"Add {len(preview_list)} extracted milestones for {preview_list[0]['university']} to the Master Schedule and Central Depository?",
+                        _execute_master_sync
+                    )
+
+
+# ============================================================================
+# TAB 2: MULTI-UNIVERSITY COMMAND & OVERLAP RADAR
+# ============================================================================
+with tab2:
+    st.subheader("Step 2: Cross-University Schedule Overlap Radar & Portfolio Matrix")
+
+    # Detect overlapping Exam / CIA / Live Session windows across universities
+    overlap_candidates = [
+        a
+        for a in st.session_state.activities
+        if a["category"] in ["Term-End Examinations", "Internal Marks / CIA / Assignments", "Live Online Sessions / PCP"]
+    ]
+    clashes = []
+    seen_keys = set()
+    for i in range(len(overlap_candidates)):
+        for j in range(i + 1, len(overlap_candidates)):
+            a, b = overlap_candidates[i], overlap_candidates[j]
+            if a["university"] != b["university"] and a["category"] == b["category"]:
+                if a["startDate"] <= b["endDate"] and b["startDate"] <= a["endDate"]:
+                    key = "|".join(sorted([a["university"], b["university"], a["category"]]))
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        clashes.append((a, b))
+
+    if clashes:
+        st.warning(f"⚠️ **{len(clashes)} Cross-University Schedule Overlap(s) Detected** — Coordinate faculty & exam proctoring bandwidth:")
+        for a, b in clashes:
+            st.markdown(
+                f"- **Overlap ({a['category']}):** *{a['university']}* (`{a['displayDate']}`) **vs.** *{b['university']}* (`{b['displayDate']}`)"
+            )
+    else:
+        st.success("No overlapping Exam, CIA, or Live Session windows detected across universities.")
+
+    st.divider()
+    cols = st.columns(3)
+    for idx, uni in enumerate(st.session_state.universities):
+        uni_acts = [a for a in st.session_state.activities if a["university"] == uni["name"]]
+        uni_vault = [d for d in st.session_state.depository if d["university"] == uni["name"]]
+        with cols[idx % 3]:
+            st.markdown(
+                f"""
+                <div class="card-box">
+                    <strong>{uni['shortName']}</strong><br/>
+                    <span style="font-size:0.95rem;font-weight:700;color:#0f172a;">{uni['name']}</span><br/>
+                    <span style="font-size:0.75rem;color:#64748b;">{uni['location']} • {uni['accreditation']}</span><br/><br/>
+                    <span style="font-size:0.8rem;">📌 Milestones: <strong>{len(uni_acts)}</strong> &nbsp;|&nbsp; 🗂️ Vault Docs: <strong>{len(uni_vault)}</strong></span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+
+# ============================================================================
+# TAB 3: SCHEDULE & INTERMEDIATE BRIDGE ACTIVITIES (YTBP / NYP SUPPORT)
+# ============================================================================
+with tab3:
+    st.subheader("Step 3: Master Academic Schedule & Intermediate Bridge Activities")
+    st.caption(
+        f"Logged in as **{user['roleLabel']}** • You can add or update milestones belonging to: "
+        f"**{', '.join(perms['allowed_departments']) if perms['allowed_departments'] else 'Read-Only (No Edit Rights)'}**."
+    )
+
+    if user["role"] != "AUDITOR" and perms["allowed_departments"]:
+        with st.expander("➕ Plan New University Milestone or Intermediate Bridge Activity"):
+            with st.form("add_activity_form"):
+                fa1, fa2, fa3 = st.columns(3)
+                f_uni = fa1.selectbox("University", permitted_uni_names)
+                f_batch = fa2.text_input("Admission Batch", value="July 2026")
+                f_session = fa3.text_input("Academic Session", value="July 2026 – June 2027")
+
+                fb1, fb2, fb3 = st.columns(3)
+                f_prog = fb1.text_input("Program", value="MBA")
+                f_spec = fb2.text_input("Specialization", value="General")
+                f_sem = fb3.selectbox("Semester", ["Sem 1", "Sem 2", "Sem 3", "Sem 4", "Sem 5", "Sem 6"])
+
+                fc1, fc2, fc3 = st.columns(3)
+                f_dept = fc1.selectbox("Lead Department (Your Rights)", perms["allowed_departments"])
+                f_cat = fc2.selectbox("Category", CATEGORIES, index=CATEGORIES.index("Bridge / Intermediate Activity"))
+                f_status = fc3.selectbox("Status (incl. YTBP / NYP)", ALL_STATUS_OPTIONS, index=1)
+
+                f_title = st.text_input("Activity / Bridge Title*", placeholder="e.g., Bridge Activity: Provisional LMS Orientation & Doubt Clearing")
+                fd1, fd2 = st.columns(2)
+                f_start = fd1.date_input("Start Date", value=date(2027, 2, 1))
+                f_end = fd2.date_input("Target End Date", value=date(2027, 2, 15))
+                f_notes = st.text_input("Operational Notes / Bridge Context")
+
+                if st.form_submit_button("Save Activity to Schedule", type="primary"):
+                    if f_title.strip():
+                        st.session_state.activities.insert(
+                            0,
+                            {
+                                "id": f"act-{int(datetime.now().timestamp())}",
+                                "university": f_uni,
+                                "admissionBatch": f_batch,
+                                "academicSession": f_session,
+                                "program": f_prog,
+                                "specialization": f_spec,
+                                "semester": f_sem,
+                                "department": f_dept,
+                                "category": f_cat,
+                                "title": f_title.strip(),
+                                "startDate": f_start.strftime("%Y-%m-%d"),
+                                "endDate": f_end.strftime("%Y-%m-%d"),
+                                "displayDate": f"{f_start.strftime('%d %b %Y')} – {f_end.strftime('%d %b %Y')}",
+                                "status": f_status,
+                                "owner": f"{f_dept} Manager",
+                                "notes": f_notes,
+                                "deptPlans": [],
+                                "closureProof": None,
+                            },
+                        )
+                        st.success("Added activity to schedule!")
+                        st.rerun()
+
+    if not filtered_activities:
+        st.info("No matching activities found for the selected filters.")
+    else:
+        df_display = pd.DataFrame(
+            [
+                {
+                    "ID": a["id"],
+                    "University": a["university"],
+                    "Batch": a["admissionBatch"],
+                    "Session": a["academicSession"],
+                    "Program / Sem": f"{a['program']} ({a['specialization']}) • {a['semester']}",
+                    "Lead Dept": a["department"],
+                    "Category": a["category"],
+                    "Milestone": a["title"],
+                    "Schedule Window": a["displayDate"],
+                    "Status": a["status"],
+                    "HOD Outcome": (
+                        f"{a['closureProof']['timeliness']} ({a['closureProof']['actualCompletionDate']})"
+                        if a.get("closureProof")
+                        else "Pending"
+                    ),
+                }
+                for a in filtered_activities
+            ]
+        )
+        st.dataframe(df_display, use_container_width=True, hide_index=True)
+        # Quick Inline Status Updater (filtered strictly to activities the user has rights to edit)
+        editable_activities = [a for a in filtered_activities if can_user_edit_activity(a)]
+        if editable_activities:
+            st.markdown("#### Quick Status Update (Your Authorized Department Milestones)")
+            u_col1, u_col2, u_col3 = st.columns([2.2, 1, 0.8])
+            target_act_id = u_col1.selectbox(
+                "Select Authorized Milestone",
+                options=[a["id"] for a in editable_activities],
+                format_func=lambda aid: next(
+                    f"[{x['university'][:18]} • {x['semester']} • {x['department']}] {x['title']}"
+                    for x in editable_activities
+                    if x["id"] == aid
+                ),
+            )
+            new_st = u_col2.selectbox("New Status", ALL_STATUS_OPTIONS, key="quick_status_sel")
+            if u_col3.button("Update Status", use_container_width=True):
+                for a in st.session_state.activities:
+                    if a["id"] == target_act_id and can_user_edit_activity(a):
+                        a["status"] = new_st
+                st.success(f"Status updated to {new_st}")
+                st.rerun()
+        elif user["role"] != "AUDITOR":
+            st.info("No milestones in the current filter belong to your assigned department rights for editing.")
+
+
+# ============================================================================
+# TAB 4: SEQUENTIAL DEPARTMENT WORKBOARDS (LMS -> LIVE SESSION -> EXAM)
+# ============================================================================
+with tab4:
+    st.subheader("Step 4: Sequential Department Execution (Stage 1: LMS → Stage 2: Online Session → Stage 3: Exam)")
+    stages = [
+        ("LMS Operations", "Stage 1: LMS Setup & Content"),
+        ("Online Session Dept", "Stage 2: Live Classes & PCP"),
+        ("Exam Department", "Stage 3: CIA & Final Exams"),
+    ]
+    d_cols = st.columns(3)
+    for idx, (dept_name, stage_label) in enumerate(stages):
+        with d_cols[idx]:
+            st.markdown(f"#### {stage_label}")
+            st.caption(f"Department: **{dept_name}**")
+            dept_items = [
+                a
+                for a in filtered_activities
+                if a["department"] == dept_name or any(dp["dept"] == dept_name for dp in a.get("deptPlans", []))
+            ]
+            if not dept_items:
+                st.info("No milestones under active filters.")
+            for item in dept_items:
+                with st.container(border=True):
+                    st.markdown(f"**{item['title']}**")
+                    st.caption(f"{item['university']} • {item['admissionBatch']} • {item['semester']}")
+                    st.markdown(f"📅 `{item['displayDate']}` | Status: **{item['status']}**")
+                    for dp in item.get("deptPlans", []):
+                        st.markdown(f"- *[{dp['dept']}]* {dp['task']} (`{dp['status']}`)")
+
+
+# ============================================================================
+# TAB 5: HOD OUTCOME DATE EXTRACTION & SEMESTER SESSION CLOSURE
+# ============================================================================
+with tab5:
+    st.subheader("Step 5: HOD Outcome Date Extraction & Session Closure")
+    st.caption(
+        "Enter an HOD outcome remark or upload a completion log (e.g. 'Result declared on 12/06/2027' or '10th May 2027'). The system extracts the date and classifies it as **In Advance**, **On Time**, or **Delayed**."
+    )
+
+    editable_for_closure = [a for a in filtered_activities if can_user_edit_activity(a)]
+    if editable_for_closure:
+        with st.form("hod_outcome_form"):
+            sel_close_id = st.selectbox(
+                "Select Your Authorized Activity to Record HOD Outcome & Close",
+                options=[a["id"] for a in editable_for_closure],
+                format_func=lambda aid: next(
+                    f"[{x['university'][:20]} • {x['semester']} • {x['department']}] {x['title']} (Target: {x['endDate']})"
+                    for x in editable_for_closure
+                    if x["id"] == aid
+                ),
+            )
+            target_obj = next(a for a in editable_for_closure if a["id"] == sel_close_id)
+            hc1, hc2 = st.columns([1.4, 1])
+            outcome_text = hc1.text_input(
+                "HOD Outcome Statement / Actual Completion Date (Any Format)*",
+                value=f"Result declared / Completed on {target_obj['endDate']}",
+                help="Supports DD/MM/YYYY, 12th June 2027, YYYY-MM-DD, or Month YYYY",
+            )
+            proof_url = hc2.text_input(
+                "Google Sheet / Drive Proof Link (Optional)",
+                value=f"https://docs.google.com/spreadsheets/d/1{sel_close_id}_outcome_log/edit",
+            )
+
+            hm1, hm2, hm3 = st.columns(3)
+            planned_cnt = hm1.text_input("Planned Count", value="16")
+            conducted_cnt = hm2.text_input("Conducted Count", value="16")
+            comp_pct = hm3.text_input("Attendance / Completion %", value="94%")
+
+            if st.form_submit_button("Extract Outcome Date & Close Activity", type="primary"):
+                live_sheet_text = ""
+                if proof_url.strip():
+                    ok_sheet, sheet_body = fetch_public_google_sheet_or_doc(proof_url)
+                    if ok_sheet:
+                        live_sheet_text = f"\n{sheet_body[:1500]}"
+                parsed = parse_outcome_date_and_variance(f"{outcome_text}{live_sheet_text}", target_obj["endDate"])
+                timeliness = parsed["timeliness"] if parsed else "On Time"
+                actual_dt = parsed["formattedDate"] if parsed else date.today().strftime("%d %b %Y")
+                var_label = parsed["varianceLabel"] if parsed else "Verified on target window"
+
+                for a in st.session_state.activities:
+                    if a["id"] == sel_close_id:
+                        a["status"] = "Delayed" if timeliness == "Delayed" else "Closed / Verified"
+                        a["closureProof"] = {
+                            "actualCompletionDate": actual_dt,
+                            "timeliness": timeliness,
+                            "varianceLabel": var_label,
+                            "plannedCount": planned_cnt,
+                            "conductedCount": conducted_cnt,
+                            "attendanceOrCompletionPct": comp_pct,
+                            "sourceUrl": proof_url,
+                            "verifiedBy": f"{user['name']} ({user['roleLabel']})",
+                        }
+
+                # Archive proof report in Central Depository
+                for rec in st.session_state.depository:
+                    if rec["university"] == target_obj["university"]:
+                        rec["linkedReports"].insert(
+                            0,
+                            {
+                                "reportName": f"HOD_Outcome_{timeliness.replace(' ', '')}_{target_obj['semester']}_{target_obj['department'].replace(' ', '')}.csv",
+                                "reportType": f"HOD Outcome Proof ({timeliness})",
+                                "generatedAt": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
+                                "generatedBy": f"{user['name']} ({user['roleLabel']})",
+                                "departmentScope": f"{target_obj['department']} ({actual_dt} • {var_label})",
+                            },
+                        )
+                st.success(f"Extracted Date: {actual_dt} → Classified as **{timeliness}** ({var_label}) & archived!")
+                st.rerun()
+
+    st.divider()
+    st.markdown("#### Reconciled HOD Outcomes & Timeliness Log")
+    closed_items = [a for a in filtered_activities if a.get("closureProof")]
+    if not closed_items:
+        st.info("No HOD outcome dates recorded yet under the active filter. Submit one above to classify SLA timeliness.")
+    else:
+        for item in closed_items:
+            cp = item["closureProof"]
+            badge_cls = (
+                "badge-advance"
+                if cp["timeliness"] == "In Advance"
+                else ("badge-delayed" if cp["timeliness"] == "Delayed" else "badge-ontime")
+            )
+            st.markdown(
+                f"""
+                <div class="card-box">
+                    <span class="{badge_cls}">{cp['timeliness']} • {cp['varianceLabel']}</span>
+                    &nbsp; <strong>{item['title']}</strong><br/>
+                    <span style="font-size:0.8rem;color:#475569;">
+                        {item['university']} • {item['admissionBatch']} • {item['semester']} ({item['department']})<br/>
+                        Target Deadline: <strong>{item['endDate']}</strong> | Extracted Actual Date: <strong>{cp['actualCompletionDate']}</strong> | Conduction: <strong>{cp['conductedCount']}/{cp['plannedCount']} ({cp['attendanceOrCompletionPct']})</strong>
+                    </span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+
+# ============================================================================
+# TAB 6: CENTRAL DEPOSITORY & LINKED ACTIVITY REPORTS VAULT
+# ============================================================================
+with tab6:
+    st.subheader("Step 6: Central Calendar, HOD Proof & Activity Report Depository")
+
+    # Export & Auto-Archive Master CSV Report
+    export_df = pd.DataFrame(
+        [
+            {
+                "University": a["university"],
+                "Admission Batch": a["admissionBatch"],
+                "Academic Session": a["academicSession"],
+                "Program": a["program"],
+                "Specialization": a["specialization"],
+                "Semester": a["semester"],
+                "Lead Department": a["department"],
+                "Category": a["category"],
+                "Planned Activity": a["title"],
+                "Target Schedule": a["displayDate"],
+                "Start Date": a["startDate"],
+                "Target End Date": a["endDate"],
+                "Status": a["status"],
+                "HOD Extracted Outcome Date": a["closureProof"]["actualCompletionDate"] if a.get("closureProof") else "Pending",
+                "SLA Timeliness": a["closureProof"]["timeliness"] if a.get("closureProof") else "Pending",
+                "Variance": a["closureProof"]["varianceLabel"] if a.get("closureProof") else "-",
+            }
+            for a in filtered_activities
+        ]
+    )
+
+    csv_bytes = export_df.to_csv(index=False).encode("utf-8")
+    st.download_button(
+        label="📥 Download Filtered Activity & HOD Outcome Report (.CSV)",
+        data=csv_bytes,
+        file_name=f"Academic_Activity_Report_{datetime.now().strftime('%Y%m%d')}.csv",
+        mime="text/csv",
+        type="primary",
+    )
+
+    st.divider()
+    for rec in st.session_state.depository:
+        if sel_uni != "All" and rec["university"] != sel_uni:
+            continue
+        with st.container(border=True):
+            st.markdown(f"### 📁 {rec['fileName']}  `{rec['sourceType']}`")
+            st.caption(
+                f"🏛️ **{rec['university']}** | Batch: **{rec['admissionBatch']}** | Session: **{rec['academicSession']}** | Scope: {rec['semester']} | Uploaded {rec['uploadedAt']} by {rec['uploadedBy']}"
+            )
+            if rec.get("linkedReports"):
+                st.markdown("**Linked Activity Reports & HOD Outcome Proofs:**")
+                for rep in rec["linkedReports"]:
+                    st.markdown(
+                        f"- 📄 `{rep['reportName']}` — *{rep['reportType']}* ({rep['departmentScope']}) • {rep['generatedAt']}"
+                    )
+            else:
+                st.caption("No linked reports archived against this calendar yet.")
+
+
+# ============================================================================
+# TAB 7: USER CREDENTIALS & ACCESS RIGHTS ADMINISTRATION
+# ============================================================================
+with tab7:
+    st.subheader("Step 7: User Credentials & Portal Access Rights Management")
+    st.caption(
+        "Manage institutional users, OTP/SSO login eligibility, department permissions, and university-level access scopes."
+    )
+
+    users_df = pd.DataFrame(
+        [
+            {
+                "Name": u["name"],
+                "Email": u["email"],
+                "Mobile": u["mobile"],
+                "Assigned Role": ROLE_PERMISSIONS[u["role"]]["label"],
+                "Department Rights": ", ".join(ROLE_PERMISSIONS[u["role"]]["allowed_departments"]) or "Read-Only Audit",
+                "University Scope": "All Universities" if "ALL" in u.get("allowed_universities", ["ALL"]) else ", ".join(u["allowed_universities"]),
+                "SSO Enabled": "Yes" if u.get("sso_enabled", True) else "No",
+                "Account Status": "Active" if u.get("active", True) else "Suspended",
+            }
+            for u in st.session_state.authorized_users
+        ]
+    )
+    st.dataframe(users_df, use_container_width=True, hide_index=True)
+
+    if not perms.get("can_manage_users", False):
+        st.info(
+            f"🔒 Only **Admin Portal Managers** can provision new user credentials or modify role permissions. You are logged in as **{user['roleLabel']}**."
+        )
+    else:
+        st.divider()
+        col_add_u, col_mod_u = st.columns(2, gap="large")
+        with col_add_u:
+            st.markdown("#### ➕ Provision New Team Member Credentials")
+            with st.form("provision_user_form"):
+                nu_name = st.text_input("Full Name*", placeholder="e.g., Rajesh Verma")
+                nu_email = st.text_input("Official Email ID*", placeholder="rajesh.verma@university-ops.edu.in")
+                nu_mobile = st.text_input("Mobile Number (for OTP)", placeholder="+919820010099")
+                nu_role = st.selectbox(
+                    "Assign Role & Department Rights",
+                    options=list(ROLE_PERMISSIONS.keys()),
+                    format_func=lambda k: f"{ROLE_PERMISSIONS[k]['label']} ({', '.join(ROLE_PERMISSIONS[k]['allowed_departments']) or 'Audit Only'})",
+                )
+                nu_unis = st.multiselect(
+                    "Authorized Universities (Leave empty for ALL universities)",
+                    options=[u["name"] for u in st.session_state.universities],
+                )
+                nu_sso = st.checkbox("Allow Institutional SSO Login", value=True)
+
+                if st.form_submit_button("Create Authorized User", type="primary"):
+                    if nu_name.strip() and nu_email.strip():
+                        if find_authorized_user(nu_email.strip()):
+                            st.error("A user with this email already exists.")
+                        else:
+                            st.session_state.authorized_users.append(
+                                {
+                                    "id": f"usr-{int(datetime.now().timestamp())}",
+                                    "name": nu_name.strip(),
+                                    "email": nu_email.strip().lower(),
+                                    "mobile": nu_mobile.strip(),
+                                    "role": nu_role,
+                                    "allowed_universities": nu_unis if nu_unis else ["ALL"],
+                                    "sso_enabled": nu_sso,
+                                    "active": True,
+                                }
+                            )
+                            st.success(f"Provisioned access for {nu_name.strip()} ({ROLE_PERMISSIONS[nu_role]['label']})!")
+                            st.rerun()
+                    else:
+                        st.error("Name and Official Email ID are required.")
+
+        with col_mod_u:
+            st.markdown("#### 🛠️ Modify Existing User Role / Status")
+            with st.form("modify_user_form"):
+                target_uid = st.selectbox(
+                    "Select User Account",
+                    options=[u["id"] for u in st.session_state.authorized_users],
+                    format_func=lambda uid: next(
+                        f"{x['name']} ({x['email']})" for x in st.session_state.authorized_users if x["id"] == uid
+                    ),
+                )
+                target_u = next(u for u in st.session_state.authorized_users if u["id"] == target_uid)
+                upd_role = st.selectbox(
+                    "Update Role",
+                    options=list(ROLE_PERMISSIONS.keys()),
+                    index=list(ROLE_PERMISSIONS.keys()).index(target_u["role"]),
+                    format_func=lambda k: ROLE_PERMISSIONS[k]["label"],
+                )
+                upd_active = st.checkbox("Account Active", value=target_u.get("active", True))
+                upd_sso = st.checkbox("SSO Login Enabled", value=target_u.get("sso_enabled", True))
+
+                if st.form_submit_button("Save Access Rights Changes"):
+                    for u in st.session_state.authorized_users:
+                        if u["id"] == target_uid:
+                            u["role"] = upd_role
+                            u["active"] = upd_active
+                            u["sso_enabled"] = upd_sso
+                    st.success(f"Updated access rights for {target_u['name']}.")
+                    st.rerun()
+
+        st.divider()
+        st.markdown("#### 🔐 Streamlit Cloud `Secrets` Configuration (Google SSO + Drive/Sheets + Whitelisted Emails)")
+        st.info(
+            "Copy the generated **`secrets.toml`** snippet below into your Streamlit Cloud app (**Settings → Secrets**) so your team's email IDs, roles, and Google SSO (with Google Drive & Google Sheets read scopes) persist across every reboot."
+        )
+
+        # Build live secrets.toml snippet from current authorized users
+        user_toml_blocks = []
+        for u in st.session_state.authorized_users:
+            unis_str = ", ".join([f'"{x}"' for x in u.get("allowed_universities", ["ALL"])])
+            user_toml_blocks.append(
+                f'[[authorized_users]]\n'
+                f'name = "{u["name"]}"\n'
+                f'email = "{u["email"]}"\n'
+                f'mobile = "{u.get("mobile", "")}"\n'
+                f'role = "{u["role"]}"\n'
+                f'allowed_universities = [{unis_str}]\n'
+                f'sso_enabled = {"true" if u.get("sso_enabled", True) else "false"}\n'
+                f'active = {"true" if u.get("active", True) else "false"}'
+            )
+
+        generated_secrets_toml = (
+            "# 1. Google SSO + Google Drive & Sheets OAuth Configuration\n"
+            "[auth]\n"
+            'redirect_uri = "https://university-academic-command-ad99.streamlit.app/oauth2callback"\n'
+            'cookie_secret = "REPLACE_WITH_A_RANDOM_32_CHAR_SECRET_KEY"\n'
+            'client_id = "YOUR_GOOGLE_OAUTH_CLIENT_ID.apps.googleusercontent.com"\n'
+            'client_secret = "YOUR_GOOGLE_OAUTH_CLIENT_SECRET"\n'
+            'server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"\n'
+            'client_kwargs = { scope = "openid email profile https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/spreadsheets.readonly" }\n\n'
+            "# 2. Optional SMTP Settings for Live Email OTP Delivery\n"
+            "[smtp]\n"
+            'host = "smtp.gmail.com"\n'
+            "port = 587\n"
+            'username = "your-sender-email@gmail.com"\n'
+            'password = "your-16-char-google-app-password"\n'
+            'from_email = "your-sender-email@gmail.com"\n\n'
+            "# 3. Whitelisted Team Email IDs & Department Access Rights\n"
+            + "\n\n".join(user_toml_blocks)
+        )
+        st.code(generated_secrets_toml, language="toml")
