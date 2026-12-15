@@ -1,4 +1,4 @@
-"""
+﻿"""
 Multi-University Academic Command & Depository Portal (Streamlit Python Edition)
 ---------------------------------------------------------------------------------
 Features:
@@ -18,6 +18,7 @@ import os
 import re
 import random
 import smtplib
+from demo_guards import confirm_destructive_action, render_demo_sidebar
 from email.message import EmailMessage
 from datetime import datetime, date, timedelta
 import pandas as pd
@@ -44,6 +45,7 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+render_demo_sidebar()
 
 st.markdown(
     """
@@ -289,6 +291,8 @@ def dispatch_otp_code(user_record: dict, otp_code: str) -> tuple[bool, str]:
     Sends a real 6-digit OTP email if SMTP settings are configured in st.secrets['smtp'].
     Otherwise returns (False, 'sandbox') so the portal shows a secure verification preview code.
     """
+    if st.session_state.get("dry_run_mode", True):
+        return False, "Dry-Run Mode active (Toggle off in sidebar to send live SMTP OTP)"
     try:
         smtp_cfg = st.secrets.get("smtp", None)
         if smtp_cfg and smtp_cfg.get("host") and smtp_cfg.get("username") and smtp_cfg.get("password"):
@@ -1160,39 +1164,46 @@ with tab1:
                     )
                     st.divider()
 
+                def _execute_master_sync():
+                        st.session_state.activities = preview_list + st.session_state.activities
+                        src_meta = st.session_state.get("last_extract_source", {})
+                        target_uni = preview_list[0]["university"]
+                        st.session_state.depository.insert(
+                            0,
+                            {
+                                "id": f"dep-{int(datetime.now().timestamp())}",
+                                "university": target_uni,
+                                "admissionBatch": preview_list[0]["admissionBatch"],
+                                "academicSession": preview_list[0]["academicSession"],
+                                "semester": preview_list[0]["semester"],
+                                "fileName": src_meta.get("fileName", "Uploaded_Academic_Calendar.pdf"),
+                                "sourceType": src_meta.get("sourceType", "File Upload"),
+                                "sourceUrl": src_meta.get("sourceUrl", "local://calendar.pdf"),
+                                "uploadedBy": f"{user['name']} ({user['roleLabel']})",
+                                "uploadedAt": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
+                                "extractedCount": len(preview_list),
+                                "status": "Verified & Archived",
+                                "linkedReports": [
+                                    {
+                                        "reportName": f"{target_uni[:12].replace(' ', '_')}_{preview_list[0]['admissionBatch'].replace(' ', '')}_Initial_Plan.csv",
+                                        "reportType": "CSV Schedule",
+                                        "generatedAt": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
+                                        "generatedBy": user["name"],
+                                        "departmentScope": "All Departments",
+                                    }
+                                ],
+                            },
+                        )
+                        st.session_state.extracted_preview = []
+                        st.success("Synced to schedule and archived in Central Depository!")
+                        st.rerun()
+
                 if st.button("Sync to Master Schedule & Archive in Central Depository", type="primary", use_container_width=True):
-                    st.session_state.activities = preview_list + st.session_state.activities
-                    src_meta = st.session_state.get("last_extract_source", {})
-                    target_uni = preview_list[0]["university"]
-                    st.session_state.depository.insert(
-                        0,
-                        {
-                            "id": f"dep-{int(datetime.now().timestamp())}",
-                            "university": target_uni,
-                            "admissionBatch": preview_list[0]["admissionBatch"],
-                            "academicSession": preview_list[0]["academicSession"],
-                            "semester": preview_list[0]["semester"],
-                            "fileName": src_meta.get("fileName", "Uploaded_Academic_Calendar.pdf"),
-                            "sourceType": src_meta.get("sourceType", "File Upload"),
-                            "sourceUrl": src_meta.get("sourceUrl", "local://calendar.pdf"),
-                            "uploadedBy": f"{user['name']} ({user['roleLabel']})",
-                            "uploadedAt": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
-                            "extractedCount": len(preview_list),
-                            "status": "Verified & Archived",
-                            "linkedReports": [
-                                {
-                                    "reportName": f"{target_uni[:12].replace(' ', '_')}_{preview_list[0]['admissionBatch'].replace(' ', '')}_Initial_Plan.csv",
-                                    "reportType": "CSV Schedule",
-                                    "generatedAt": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
-                                    "generatedBy": user["name"],
-                                    "departmentScope": "All Departments",
-                                }
-                            ],
-                        },
+                    confirm_destructive_action(
+                        "Sync to Master Schedule",
+                        f"Add {len(preview_list)} extracted milestones for {preview_list[0]['university']} to the Master Schedule and Central Depository?",
+                        _execute_master_sync
                     )
-                    st.session_state.extracted_preview = []
-                    st.success("Synced to schedule and archived in Central Depository!")
-                    st.rerun()
 
 
 # ============================================================================
@@ -1333,6 +1344,8 @@ with tab3:
                 }
                 for a in filtered_activities
             ]
+        )
+        st.dataframe(df_display, use_container_width=True, hide_index=True)
         # Quick Inline Status Updater (filtered strictly to activities the user has rights to edit)
         editable_activities = [a for a in filtered_activities if can_user_edit_activity(a)]
         if editable_activities:
